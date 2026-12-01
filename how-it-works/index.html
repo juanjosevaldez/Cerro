@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How it works – Beach Day</title>
+  <meta name="description" content="How Beach Day scores comfort at South Florida beaches, and what it does not do.">
+  <meta name="theme-color" content="#0a6b94">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+  <link rel="stylesheet" href="/src/styles/app.css">
+  <script type="module" src="/src/pages/static.ts"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Beach Day</a>
+      <a href="/how-it-works/" aria-current="page">How it works</a>
+      <a href="/resources/">Resources</a>
+      <a href="/console/">Agents</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<article class="prose">
+  <h1>How it works</h1>
+  <p>Beach Day answers one question: is today, or one of the next few days, a comfortable beach day at the beach you pick? It rates <strong>comfort, not safety</strong>.</p>
+
+  <h2>Where the data comes from</h2>
+  <p>Your phone asks <a href="https://open-meteo.com/en/docs" rel="noopener">Open-Meteo's Forecast API</a> for weather and its <a href="https://open-meteo.com/en/docs/marine-weather-api" rel="noopener">Marine API</a> for waves and water temperature. There's no Beach Day server in between, and no account. All twelve beaches come back in one request per API, and the app refreshes at most every 30 minutes.</p>
+  <p>The marine models run on grids of about 8–25 km, so wave height and water temperature describe the nearby ocean, not the exact spot where you stand.</p>
+
+  <h2>How a day is scored</h2>
+  <ol>
+    <li><strong>Hour by hour.</strong> Each daylight hour between 9 am and 5 pm (or sunrise and sunset, if those are tighter) gets a score from 0 to 100.</li>
+    <li><strong>No-go hours first.</strong> An hour is "Not a beach day" if there's a thunderstorm (and for the hour after it), if it feels like 103 °F or hotter, if waves are 6 ft or higher, or if gusts reach 39 mph.</li>
+    <li><strong>Then comfort.</strong> Other hours mix rain (25%), waves (20%), wind (15%), feels-like temperature (15%), clouds (10%), water temperature (10%) and UV (5%).</li>
+    <li><strong>Best three hours.</strong> The day's verdict comes from its best three hours in a row, because most people go to the beach for a few hours, not all day.</li>
+  </ol>
+  <div class="table-wrap">
+  <table>
+    <caption class="visually-hidden">Verdict bands</caption>
+    <thead><tr><th scope="col">Score</th><th scope="col">Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>85–100</td><td>Great beach day</td></tr>
+      <tr><td>70–84</td><td>Good beach day</td></tr>
+      <tr><td>50–69</td><td>Fair</td></tr>
+      <tr><td>1–49</td><td>Poor</td></tr>
+      <tr><td>No good three hours</td><td>Not a beach day</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>UV mostly drives advice rather than the verdict, because midday UV in South Florida is high for much of the year. The advice follows the <a href="https://www.epa.gov/sunsafety/uv-index-scale-0" rel="noopener">EPA UV Index scale</a>. Forecasts further out are less certain, so days 3–4 show medium confidence and later days low confidence.</p>
+
+  <h2>What Beach Day doesn't do</h2>
+  <ul>
+    <li>It doesn't rate rip currents. Read the <a href="https://www.weather.gov/mfl/surf" rel="noopener">NWS Miami surf zone forecast</a> and the <a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">NWS rip current page</a>.</li>
+    <li>It can't see lifeguard flags, jellyfish, sargassum, water quality or closures. Check the flags when you arrive.</li>
+    <li>It doesn't show tide times.</li>
+  </ul>
+
+  <h2>Works offline</h2>
+  <p>Beach Day installs like an app. It keeps the last forecast it downloaded, so it still opens without a connection and tells you how old the forecast is.</p>
+
+  <h2>The Agent Console</h2>
+  <p>The <a href="/console/">Agents</a> page is for the project's admins. It lists the AI agents that help build Beach Day, lets an admin chat with them, and lets an agent propose code changes. Nothing changes until an admin reviews the diff and approves it; then the change is committed to GitHub and Netlify redeploys the site.</p>
+  </article>
+</main>
+<footer class="site-footer">
+  <nav aria-label="Footer">
+    <a href="/">Beach Day</a>
+    <a href="/how-it-works/">How it works</a>
+    <a href="/resources/">Resources</a>
+    <a href="/guide/">Setup guide</a>
+    <a href="/console/">Agents</a>
+    <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">GitHub</a>
+  </nav>
+  <p><a href="https://open-meteo.com/" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0) · <a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">Rip current forecast (NWS)</a></p>
+  <p>Not a safety service. Check lifeguard flags and the National Weather Service before swimming.</p>
+</footer>
+</body>
+</html>

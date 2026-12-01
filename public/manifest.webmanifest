@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Beach Day – South Florida",
+  "short_name": "Beach Day",
+  "description": "Is today a good beach day? Waves, wind, rain, UV and water temperature for South Florida beaches.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f1e8",
+  "theme_color": "#0a6b94",
+  "categories": ["weather", "travel", "lifestyle"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agents – Beach Day</title>
+  <meta name="description" content="Agent Console for Beach Day admins.">
+  <meta name="theme-color" content="#0a6b94">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+  <link rel="stylesheet" href="/src/styles/app.css">
+  <script type="module" src="/src/console/main.ts"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Beach Day</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/resources/">Resources</a>
+      <a href="/console/" aria-current="page">Agents</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<h1>Agents</h1>
+  <p id="console-status" class="status small muted" role="status" aria-live="polite"></p>
+
+  <section id="signin" class="card" hidden aria-labelledby="signin-title">
+    <h2 id="signin-title">Sign in to the Agent Console</h2>
+    <p class="muted small">Only project admins can use the console.</p>
+    <form id="signin-form" novalidate>
+      <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <p id="signin-error" class="status" data-kind="error" role="alert"></p>
+      <div class="button-row">
+        <button type="submit" class="button">Sign in</button>
+        <button type="button" class="button secondary" id="google">Continue with Google</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <div class="button-row"><span id="who" class="muted small"></span><button type="button" class="button secondary" id="signout">Sign out</button></div>
+    <section aria-labelledby="agents-title">
+      <h2 id="agents-title">The team</h2>
+      <ul class="agents" id="agents"></ul>
+    </section>
+    <section id="chat" class="card" hidden aria-labelledby="chat-title">
+      <h2 id="chat-title">Chat</h2>
+      <ol class="chat-log" id="chat-log" aria-label="Conversation"></ol>
+      <p id="chat-status" class="visually-hidden" role="status" aria-live="polite"></p>
+      <form id="chat-form">
+        <div class="field"><label for="chat-input" id="chat-label">Message</label><textarea id="chat-input" name="message" required maxlength="8000"></textarea></div>
+        <div class="button-row"><button type="submit" class="button" id="chat-send">Send</button></div>
+      </form>
+    </section>
+  </section>
+
+  <dialog id="review" aria-labelledby="review-title">
+    <h2 id="review-title">Review changes</h2>
+    <p id="review-summary"></p>
+    <div id="review-files"></div>
+    <p id="review-status" role="status" aria-live="polite"></p>
+    <div class="button-row">
+      <button type="button" class="button" id="approve">Approve…</button>
+      <button type="button" class="button destructive" id="reject">Reject</button>
+      <button type="button" class="button secondary" id="review-close">Close</button>
+    </div>
+  </dialog>
+  <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-body">This deploys to the live app for everyone. You can roll back from Netlify if needed.</p>
+    <div class="button-row">
+      <button type="button" class="button" id="confirm-yes">Commit and deploy</button>
+      <button type="button" class="button secondary" id="confirm-no">Cancel</button>
+    </div>
+  </dialog>
+</main>
+<footer class="site-footer">
+  <nav aria-label="Footer">
+    <a href="/">Beach Day</a>
+    <a href="/how-it-works/">How it works</a>
+    <a href="/resources/">Resources</a>
+    <a href="/guide/">Setup guide</a>
+    <a href="/console/">Agents</a>
+    <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">GitHub</a>
+  </nav>
+  <p><a href="https://open-meteo.com/" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0) · <a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">Rip current forecast (NWS)</a></p>
+  <p>Not a safety service. Check lifeguard flags and the National Weather Service before swimming.</p>
+</footer>
+</body>
+</html>

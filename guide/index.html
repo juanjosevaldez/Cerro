@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Setup and deploy guide – Beach Day</title>
+  <meta name="description" content="Step-by-step guide to set up Supabase sign-in, the GitHub token and Netlify, and deploy Beach Day.">
+  <meta name="theme-color" content="#0a6b94">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+  <link rel="stylesheet" href="/src/styles/app.css">
+  <script type="module" src="/src/pages/static.ts"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Beach Day</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/resources/">Resources</a>
+      <a href="/console/">Agents</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<article class="prose">
+  <h1>Setup and deploy guide</h1>
+  <p>Follow these steps once to put Beach Day and its Agent Console online. The beach forecast works without any of this; the steps are for the console. Keep every key out of code, chat and screenshots.</p>
+  <ol class="steps">
+    <li>
+      <h2>Get the code</h2>
+      <p>Fork or clone <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">github.com/juanjosevaldez/Cerro</a>. You need Node 22.18 or later. Run <code>npm ci</code>, then <code>npm run build</code> to check that everything passes.</p>
+    </li>
+    <li>
+      <h2>Create the Supabase project</h2>
+      <p>At <a href="https://supabase.com/dashboard" rel="noopener">supabase.com</a>, create a project. From <strong>Project Settings → API</strong>, copy the <strong>Project URL</strong> and the <strong>anon public key</strong>. Both are public. Don't copy the service-role key anywhere; Beach Day doesn't use it.</p>
+    </li>
+    <li>
+      <h2>Turn on email and Google sign-in</h2>
+      <p>In <strong>Authentication → Providers</strong>, keep <strong>Email</strong> on. Turn on <strong>Google</strong> and paste the client ID and secret from a Google Cloud OAuth client (type "Web application"). In Google Cloud, add Supabase's callback URL (shown on the Google provider page) as an authorized redirect URI.</p>
+      <p>In <strong>Authentication → URL Configuration</strong>, set the <strong>Site URL</strong> to your Netlify URL and add <code>https://YOUR-SITE.netlify.app/console/</code> to the redirect allow list.</p>
+    </li>
+    <li>
+      <h2>Create your admin user and give it the super_admin role</h2>
+      <p>Create the user in <strong>Authentication → Users</strong> (or sign up once). Then, in the <strong>SQL Editor</strong>, run:</p>
+      <pre><code>update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "super_admin"}'::jsonb
+where email = 'you@example.com';</code></pre>
+      <p>The role lives in <code>app_metadata</code>, which only admins can change. Users can edit their own <code>user_metadata</code>, so the console never trusts it. Sign out and in again so your token picks up the role.</p>
+    </li>
+    <li>
+      <h2>Create the GitHub token</h2>
+      <p>In GitHub, open <strong>Settings → Developer settings → Fine-grained tokens</strong> and generate a token:</p>
+      <ul>
+        <li>Repository access: <strong>Only select repositories → Cerro</strong>.</li>
+        <li>Permissions: <strong>Contents: Read and write</strong> and <strong>Metadata: Read</strong>. Nothing else.</li>
+        <li>Expiration: 90 days or less. Put the renewal date in your calendar.</li>
+      </ul>
+    </li>
+    <li>
+      <h2>Get a Claude API key</h2>
+      <p>In the <a href="https://platform.claude.com/" rel="noopener">Claude Console</a>, create an API key and set a monthly spend limit for it.</p>
+    </li>
+    <li>
+      <h2>Create the Netlify site</h2>
+      <p>In Netlify, choose <strong>Add new project → Import an existing project</strong>, pick the GitHub repository, and keep the settings from <code>netlify.toml</code> (build command <code>npm run build</code>, publish directory <code>dist</code>). The production branch is <code>main</code>.</p>
+    </li>
+    <li>
+      <h2>Add the environment variables</h2>
+      <p>In <strong>Project configuration → Environment variables</strong>, add these. Mark the secret ones as secret.</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Secret?</th></tr></thead>
+        <tbody>
+          <tr><td><code>SUPABASE_URL</code></td><td>Supabase Project URL</td><td>No (public)</td></tr>
+          <tr><td><code>SUPABASE_ANON_KEY</code></td><td>Supabase anon public key</td><td>No (public)</td></tr>
+          <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Claude API key</td><td>Yes</td></tr>
+          <tr><td><code>GITHUB_TOKEN</code></td><td>Fine-grained token from step 5</td><td>Yes</td></tr>
+          <tr><td><code>GITHUB_REPO</code></td><td><code>juanjosevaldez/Cerro</code></td><td>No</td></tr>
+          <tr><td><code>GITHUB_BRANCH</code></td><td><code>main</code></td><td>No</td></tr>
+          <tr><td><code>AGENT_DAILY_BUDGET_USD</code></td><td>For example <code>5</code></td><td>No</td></tr>
+          <tr><td><code>CONSOLE_ALLOWED_ORIGIN</code></td><td>Optional: your site URL if you use a custom domain</td><td>No</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>Never add <code>BEACHDAY_TEST_MODE</code> in Netlify. The build refuses to run with it.</p>
+    </li>
+    <li>
+      <h2>Deploy</h2>
+      <p>Trigger a deploy. The build checks the agents, runs the tests, builds the app, and scans the output for secrets. If any step fails, the previous version stays live. Changed environment variables only take effect after a new deploy.</p>
+    </li>
+    <li>
+      <h2>Check it</h2>
+      <ul>
+        <li>Open the site on your phone, pick a beach, and add it to your home screen.</li>
+        <li>Open <a href="/console/">Agents</a>, sign in, and chat with an agent.</li>
+        <li>Ask an agent for a small docs change, review the diff, and approve it. Netlify redeploys with the new commit.</li>
+      </ul>
+    </li>
+    <li>
+      <h2>If something goes wrong</h2>
+      <p>In Netlify, open <strong>Deploys</strong> and publish the previous deploy. Then revert the commit on <code>main</code> with <code>git revert</code>.</p>
+    </li>
+  </ol>
+  </article>
+</main>
+<footer class="site-footer">
+  <nav aria-label="Footer">
+    <a href="/">Beach Day</a>
+    <a href="/how-it-works/">How it works</a>
+    <a href="/resources/">Resources</a>
+    <a href="/guide/">Setup guide</a>
+    <a href="/console/">Agents</a>
+    <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">GitHub</a>
+  </nav>
+  <p><a href="https://open-meteo.com/" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0) · <a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">Rip current forecast (NWS)</a></p>
+  <p>Not a safety service. Check lifeguard flags and the National Weather Service before swimming.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "name": "beach-day",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Beach Day: is today a good beach day in South Florida? PWA on Netlify with a Supabase-protected Agent Console.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "agents": "node scripts/build-agents.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "node scripts/lint.mjs",
+    "test": "vitest run",
+    "vite:build": "vite build",
+    "postbuild:checks": "node scripts/postbuild.mjs",
+    "build": "npm run agents && npm run lint && npm run typecheck && npm test && npm run vite:build && npm run postbuild:checks",
+    "mocks": "node scripts/mock-upstreams.mjs",
+    "dev:local": "node scripts/local-demo.mjs",
+    "e2e": "playwright test --trace off",
+    "verify": "npm run build && npm run e2e",
+    "build:local": "BEACHDAY_TEST_MODE=1 SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=mock-anon-key npm run build"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "@netlify/blobs": "11.1.12",
+    "@supabase/supabase-js": "2.120.0",
+    "jose": "6.2.19"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@netlify/functions": "6.1.2",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.7",
+    "smol-toml": "^1.9.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

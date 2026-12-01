@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.netlify/
+netlify/functions/_generated/
+test-results/
+playwright-report/
+.env
+.env.*

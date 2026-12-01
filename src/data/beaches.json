@@ -1,0 +1,14 @@
+[
+  { "id": "south-beach", "name": "South Beach, Miami Beach", "lat": 25.7826, "lon": -80.13, "facesDeg": 90 },
+  { "id": "crandon", "name": "Crandon Park, Key Biscayne", "lat": 25.709, "lon": -80.154, "facesDeg": 90 },
+  { "id": "bill-baggs", "name": "Bill Baggs Cape Florida", "lat": 25.667, "lon": -80.156, "facesDeg": 112 },
+  { "id": "haulover", "name": "Haulover Beach", "lat": 25.903, "lon": -80.122, "facesDeg": 90 },
+  { "id": "hollywood", "name": "Hollywood Beach", "lat": 26.0112, "lon": -80.116, "facesDeg": 90 },
+  { "id": "fort-lauderdale", "name": "Fort Lauderdale Beach", "lat": 26.1224, "lon": -80.103, "facesDeg": 90 },
+  { "id": "deerfield", "name": "Deerfield Beach", "lat": 26.317, "lon": -80.074, "facesDeg": 90 },
+  { "id": "delray", "name": "Delray Beach", "lat": 26.4615, "lon": -80.059, "facesDeg": 90 },
+  { "id": "palm-beach", "name": "Palm Beach (Midtown)", "lat": 26.7056, "lon": -80.035, "facesDeg": 90 },
+  { "id": "jupiter", "name": "Jupiter Beach", "lat": 26.9342, "lon": -80.069, "facesDeg": 90 },
+  { "id": "bahia-honda", "name": "Bahia Honda State Park (Keys)", "lat": 24.656, "lon": -81.277, "facesDeg": 180 },
+  { "id": "naples", "name": "Naples Beach", "lat": 26.14, "lon": -81.807, "facesDeg": 270 }
+]

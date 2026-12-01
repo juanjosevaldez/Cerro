@@ -1,0 +1,63 @@
+// Service worker registration, "update available" toast, and install hints (Kai, pwa-mobile-engineer).
+// Android/Chromium: stash beforeinstallprompt and show our own button. iOS: no prompt exists, show Share hint once.
+import { t } from "./copy.ts";
+
+export function registerServiceWorker(): void {
+  if (!("serviceWorker" in navigator)) return;
+  window.addEventListener("load", async () => {
+    try {
+      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const toast = document.getElementById("update-toast");
+      const showToast = (worker: ServiceWorker) => {
+        if (!toast || !navigator.serviceWorker.controller) return;   // first install: nothing to update
+        toast.hidden = false;
+        document.getElementById("update-reload")?.addEventListener("click", () => worker.postMessage({ type: "SKIP_WAITING" }), { once: true });
+      };
+      if (reg.waiting) showToast(reg.waiting);
+      reg.addEventListener("updatefound", () => {
+        const w = reg.installing;
+        w?.addEventListener("statechange", () => { if (w.state === "installed") showToast(w); });
+      });
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
+    } catch { /* SW is an enhancement; the app works without it */ }
+  });
+}
+
+type BeforeInstallPromptEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+const DISMISS_KEY = "beachday.install.dismissed";
+
+export function isStandalone(): boolean {
+  return matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+export function isIos(ua = navigator.userAgent): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
+}
+
+/** Show the install card after the user has seen a forecast (web.dev: prompt when engaged, not on first paint). */
+export function setupInstallHint(): { onEngaged(): void } {
+  const card = document.getElementById("install");
+  const text = document.getElementById("install-text");
+  const button = document.getElementById("install-button") as HTMLButtonElement | null;
+  let deferred: BeforeInstallPromptEvent | null = null;
+  let engaged = false;
+  const dismissed = () => { try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; } };
+  const show = () => {
+    if (!card || !text || !engaged || isStandalone() || dismissed()) return;
+    if (deferred && button) { text.textContent = "Install Beach Day to open it from your home screen, even offline."; button.hidden = false; card.hidden = false; }
+    else if (isIos()) { text.textContent = t("install.ios"); card.hidden = false; }
+  };
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e as BeforeInstallPromptEvent; show(); });
+  button?.addEventListener("click", async () => {
+    if (!deferred) return;
+    await deferred.prompt();
+    await deferred.userChoice.catch(() => undefined);
+    deferred = null; if (card) card.hidden = true;
+  });
+  document.getElementById("install-dismiss")?.addEventListener("click", () => {
+    try { localStorage.setItem(DISMISS_KEY, "1"); } catch { /* ignore */ }
+    if (card) card.hidden = true;
+  });
+  window.addEventListener("appinstalled", () => { if (card) card.hidden = true; });
+  return { onEngaged() { engaged = true; show(); } };
+}

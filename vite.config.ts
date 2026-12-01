@@ -1,0 +1,29 @@
+import { defineConfig } from "vite";
+import { resolve } from "node:path";
+
+// Supabase URL and anon key are PUBLIC values (D7). They are read from SUPABASE_URL / SUPABASE_ANON_KEY at
+// build time and inlined only into the console bundle. Never add a secret here.
+const supabaseUrl = process.env.SUPABASE_URL ?? "";
+const supabaseAnonKey = process.env.SUPABASE_ANON_KEY ?? "";
+
+export default defineConfig({
+  envPrefix: "BEACHDAY_PUBLIC_", // nothing uses it; stops accidental VITE_* exposure of other vars
+  define: {
+    __SUPABASE_URL__: JSON.stringify(supabaseUrl),
+    __SUPABASE_ANON_KEY__: JSON.stringify(supabaseAnonKey),
+  },
+  build: {
+    outDir: "dist",
+    sourcemap: false,
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, "index.html"),
+        howItWorks: resolve(import.meta.dirname, "how-it-works/index.html"),
+        resources: resolve(import.meta.dirname, "resources/index.html"),
+        guide: resolve(import.meta.dirname, "guide/index.html"),
+        console: resolve(import.meta.dirname, "console/index.html"),
+        offline: resolve(import.meta.dirname, "offline.html"),
+      },
+    },
+  },
+});

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Resources – Beach Day</title>
+  <meta name="description" content="Every link Beach Day relies on: data sources, platform docs, safety sources and the setup guide.">
+  <meta name="theme-color" content="#0a6b94">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+  <link rel="stylesheet" href="/src/styles/app.css">
+  <script type="module" src="/src/pages/static.ts"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Beach Day</a>
+      <a href="/how-it-works/">How it works</a>
+      <a href="/resources/" aria-current="page">Resources</a>
+      <a href="/console/">Agents</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<article class="prose">
+  <h1>Resources</h1>
+  <p>Every link the project relies on.</p>
+
+  <h2>This project</h2>
+  <ul>
+    <li><a href="/guide/">Step-by-step setup and deploy guide</a> – Supabase, GitHub token, Netlify and first deploy</li>
+    <li><a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">Source code on GitHub (juanjosevaldez/Cerro)</a></li>
+    <li><a href="https://mcp-api.netlify.app/" rel="noopener">mcp-api.netlify.app</a> – API directory used to find the data sources</li>
+  </ul>
+
+  <h2>Weather and marine data</h2>
+  <ul>
+    <li><a href="https://open-meteo.com/en/docs" rel="noopener">Open-Meteo Forecast API</a></li>
+    <li><a href="https://open-meteo.com/en/docs/marine-weather-api" rel="noopener">Open-Meteo Marine API</a></li>
+    <li><a href="https://open-meteo.com/en/terms" rel="noopener">Open-Meteo terms and attribution (CC BY 4.0)</a></li>
+  </ul>
+
+  <h2>Safety sources</h2>
+  <ul>
+    <li><a href="https://www.weather.gov/mfl/surf" rel="noopener">NWS Miami surf zone forecast</a></li>
+    <li><a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">NWS rip current forecasts</a></li>
+    <li><a href="https://www.weather.gov/mlb/lightning_rules" rel="noopener">NWS lightning rules</a></li>
+    <li><a href="https://www.weather.gov/ama/heatindex" rel="noopener">NWS heat index</a></li>
+    <li><a href="https://www.epa.gov/sunsafety/uv-index-scale-0" rel="noopener">EPA UV Index scale</a></li>
+    <li><a href="https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0300-0399/0380/Sections/0380.276.html" rel="noopener">Florida Statutes 380.276 (beach warning flags)</a></li>
+  </ul>
+
+  <h2>Hosting: Netlify</h2>
+  <ul>
+    <li><a href="https://docs.netlify.com/build/functions/overview/" rel="noopener">Netlify Functions</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/configuration" rel="noopener">Functions configuration and limits</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/environment-variables" rel="noopener">Environment variables and functions</a></li>
+    <li><a href="https://docs.netlify.com/build/data-and-storage/netlify-blobs/" rel="noopener">Netlify Blobs</a></li>
+    <li><a href="https://docs.netlify.com/manage/routing/headers/" rel="noopener">Custom headers</a></li>
+    <li><a href="https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/" rel="noopener">Rate limiting</a></li>
+  </ul>
+
+  <h2>Sign-in: Supabase</h2>
+  <ul>
+    <li><a href="https://supabase.com/docs/guides/auth" rel="noopener">Supabase Auth</a></li>
+    <li><a href="https://supabase.com/docs/guides/auth/passwords" rel="noopener">Email and password sign-in</a></li>
+    <li><a href="https://supabase.com/docs/guides/auth/social-login/auth-google" rel="noopener">Login with Google</a></li>
+    <li><a href="https://supabase.com/docs/guides/auth/jwts" rel="noopener">JSON Web Tokens</a></li>
+    <li><a href="https://supabase.com/docs/guides/auth/signing-keys" rel="noopener">JWT signing keys</a></li>
+    <li><a href="https://supabase.com/docs/guides/auth/managing-user-data" rel="noopener">User data and app_metadata</a></li>
+  </ul>
+
+  <h2>Agents: Claude API and Claude Code</h2>
+  <ul>
+    <li><a href="https://platform.claude.com/docs/en/api/messages" rel="noopener">Claude Messages API</a></li>
+    <li><a href="https://platform.claude.com/docs/en/about-claude/models/overview" rel="noopener">Claude models overview</a></li>
+    <li><a href="https://platform.claude.com/docs/en/build-with-claude/streaming" rel="noopener">Streaming</a></li>
+    <li><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview" rel="noopener">Tool use</a></li>
+    <li><a href="https://code.claude.com/docs/en/sub-agents" rel="noopener">Claude Code subagents</a></li>
+    <li><a href="https://code.claude.com/docs/en/skills" rel="noopener">Claude Code skills</a></li>
+  </ul>
+
+  <h2>GitHub</h2>
+  <ul>
+    <li><a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens" rel="noopener">Fine-grained personal access tokens</a></li>
+    <li><a href="https://docs.github.com/en/rest/git/trees" rel="noopener">Git trees API</a></li>
+    <li><a href="https://docs.github.com/en/rest/git/commits" rel="noopener">Git commits API</a></li>
+    <li><a href="https://docs.github.com/en/rest/git/refs" rel="noopener">Git references API</a></li>
+    <li><a href="https://docs.github.com/en/rest/repos/contents" rel="noopener">Repository contents API</a></li>
+  </ul>
+
+  <h2>Web app, design and accessibility</h2>
+  <ul>
+    <li><a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable" rel="noopener">MDN: Making PWAs installable</a></li>
+    <li><a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Offline_and_background_operation" rel="noopener">MDN: Offline and background operation</a></li>
+    <li><a href="https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/" rel="noopener">WebKit: Home Screen web apps on iOS</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/materials" rel="noopener">Apple HIG: Materials (Liquid Glass)</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/writing" rel="noopener">Apple HIG: Writing</a></li>
+    <li><a href="https://www.w3.org/WAI/WCAG22/quickref/" rel="noopener">WCAG 2.2 quick reference</a></li>
+    <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html" rel="noopener">OWASP Content Security Policy cheat sheet</a></li>
+    <li><a href="https://vite.dev/guide/" rel="noopener">Vite</a></li>
+    <li><a href="https://playwright.dev/docs/intro" rel="noopener">Playwright</a></li>
+  </ul>
+  </article>
+</main>
+<footer class="site-footer">
+  <nav aria-label="Footer">
+    <a href="/">Beach Day</a>
+    <a href="/how-it-works/">How it works</a>
+    <a href="/resources/">Resources</a>
+    <a href="/guide/">Setup guide</a>
+    <a href="/console/">Agents</a>
+    <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">GitHub</a>
+  </nav>
+  <p><a href="https://open-meteo.com/" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0) · <a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">Rip current forecast (NWS)</a></p>
+  <p>Not a safety service. Check lifeguard flags and the National Weather Service before swimming.</p>
+</footer>
+</body>
+</html>
