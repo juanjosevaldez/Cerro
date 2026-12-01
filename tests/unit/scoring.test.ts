@@ -136,6 +136,21 @@ describe("insufficient data", () => {
   });
 });
 
+describe("insufficientData contract (ADR 0005)", () => {
+  it("every insufficientData day has bestWindow null, score 0, verdict no-go; no other day sets the flag", () => {
+    let flagged = 0;
+    for (const hours of [0, 1, 5, 9, 10, 11, 12, 13, 18, 24]) {
+      for (const sunset of ["18:30", "09:30", "11:00"]) {
+        const d = day("2026-07-04", () => ({}), hours); d.sunset = `2026-07-04T${sunset}`;
+        const r = scoreDay(d, beach, 1);
+        if (r.insufficientData) { flagged++; expect(r.bestWindow, `${hours}h sunset ${sunset}`).toBeNull(); expect(r.score).toBe(0); expect(r.verdict).toBe("no-go"); }
+        else { expect("insufficientData" in r).toBe(false); expect(r.bestWindow).not.toBeNull(); }
+      }
+    }
+    expect(flagged).toBeGreaterThan(0);
+  });
+});
+
 describe("gates and helpers", () => {
   it("rough sea and gale gusts gate the hour", () => {
     expect(scoreHour(hour("2026-07-04T10:00", { waveFt: 6 }), beach, false).gated).toBe("Very rough sea");

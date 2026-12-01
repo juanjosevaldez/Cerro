@@ -8,6 +8,15 @@ export class GitHubError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
+/**
+ * The ref update was sent, but we can't tell whether GitHub applied it (network error, timeout, or a status
+ * other than 200/409/422). `main` may already point at the commit, so the proposal must stay `approving`
+ * until stuck-approve recovery settles it; it must never go back to `pending` (M1).
+ */
+export class RefUpdateUnknownError extends GitHubError {
+  constructor(status: number) { super(status, `GitHub update ref -> ${status || "no response"} (outcome unknown)`); }
+}
+
 function token(): string {
   const t = process.env.GITHUB_TOKEN;
   if (!t) throw new ConfigError("GITHUB_TOKEN is not set");
@@ -63,23 +72,50 @@ export async function listFiles(prefix: string, ref: string, signal?: AbortSigna
   return tree.tree.filter((e) => e.type === "blob" && e.path.startsWith(prefix)).map((e) => e.path).slice(0, max);
 }
 
+/** Overall cap for one recovery walk plus its content check, well inside Netlify's 60 s (m2). */
+export const RECOVERY_TIMEOUT_MS = 30_000;
+
+/** The fixed closing block `commitMessage()` writes. Only the end of a message counts (B1b). */
+export const proposalFooter = (proposalId: string) => `\n\nProposal: ${proposalId}\nApproved via Agent Console`;
+
+export type RecoveryLookup =
+  | { status: "found"; sha: string; url: string }
+  /** Walked first parents from head all the way to baseCommitSha: no commit for this proposal is on main. */
+  | { status: "absent" }
+  /** Gave up (step cap, or no parent before reaching the base): we cannot prove absence. */
+  | { status: "inconclusive" };
+
 /**
  * Stuck-approve recovery: walk first parents from the branch head back to `baseCommitSha` (at most
- * `maxSteps` commits) looking for one whose message has the line `Proposal: <id>`. Approve commits are
- * linear fast-forwards, so first parents are enough.
+ * `maxSteps` commits) looking for one whose message ENDS with this proposal's closing block. Approve
+ * commits are linear fast-forwards, so first parents are enough. A message match alone is not proof
+ * (B1): the caller must also check the content with `filesMatchAt`.
+ * "absent" is returned only when the walk actually reached the base commit.
  */
-export async function findProposalCommit(proposalId: string, baseCommitSha: string, maxSteps = 50): Promise<{ sha: string; url: string } | null> {
+export async function findProposalCommit(proposalId: string, baseCommitSha: string, opts: { maxSteps?: number; signal?: AbortSignal } = {}): Promise<RecoveryLookup> {
   const repo = config.githubRepo();
-  let sha = await headSha();
-  const line = new RegExp(`^Proposal: ${proposalId.replace(/[^a-z0-9_-]/gi, "")}$`, "m");
-  for (let i = 0; i < maxSteps && sha !== baseCommitSha; i++) {
-    const c = await ok<{ sha: string; message?: string; html_url?: string; parents?: { sha: string }[] }>(`/git/commits/${sha}`);
-    if (typeof c.message === "string" && line.test(c.message)) return { sha, url: c.html_url ?? `https://github.com/${repo}/commit/${sha}` };
+  const deadline = AbortSignal.timeout(RECOVERY_TIMEOUT_MS);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
+  const footer = proposalFooter(proposalId);
+  let sha = await headSha(config.githubBranch(), signal);
+  for (let i = 0; i < (opts.maxSteps ?? 50); i++) {
+    if (sha === baseCommitSha) return { status: "absent" };
+    const c = await ok<{ sha: string; message?: string; html_url?: string; parents?: { sha: string }[] }>(`/git/commits/${sha}`, { signal });
+    if (typeof c.message === "string" && c.message.trimEnd().endsWith(footer)) return { status: "found", sha, url: c.html_url ?? `https://github.com/${repo}/commit/${sha}` };
     const parent = c.parents?.[0]?.sha;
-    if (!parent) break;
+    if (!parent) return { status: "inconclusive" };
     sha = parent;
   }
-  return null;
+  return sha === baseCommitSha ? { status: "absent" } : { status: "inconclusive" };
+}
+
+/**
+ * True when every proposed file has exactly the proposed text at `sha` (deleted files are absent).
+ * This is the real B1 control: a commit only counts as this proposal's if its content landed.
+ */
+export async function filesMatchAt(files: { path: string; content: string | null }[], sha: string, signal?: AbortSignal): Promise<boolean> {
+  for (const f of files) if ((await readFileAt(f.path, sha, signal)) !== f.content) return false;
+  return true;
 }
 
 export type CommitFile = { path: string; content: string | null; /** Text at baseCommitSha (null = did not exist). */ before: string | null };
@@ -111,10 +147,14 @@ export async function commitFiles(p: { baseCommitSha: string; message: string; f
         : { path: f.path, mode: "100644", type: "blob", content: f.content }),
     } });
     const commit = await ok<{ sha: string; html_url: string }>("/git/commits", { method: "POST", body: { message: p.message, tree: tree.sha, parents: [head] } });
-    const upd = await api<unknown>(`/git/refs/heads/${branch}`, { method: "PATCH", body: { sha: commit.sha, force: false } });
+    // Everything above only creates unreferenced objects. From the PATCH on, main may move even if we
+    // never see the answer, so anything but a definite 200/409/422 is "unknown", not "failed" (M1).
+    let upd: { status: number };
+    try { upd = await api<unknown>(`/git/refs/heads/${branch}`, { method: "PATCH", body: { sha: commit.sha, force: false } }); }
+    catch { throw new RefUpdateUnknownError(0); }
     if (upd.status === 200) return { status: "committed", sha: commit.sha, url: commit.html_url };
-    if (upd.status !== 422 && upd.status !== 409) throw new GitHubError(upd.status, `GitHub update ref -> ${upd.status}`);
-    // 422/409: main moved between our reads (not a fast-forward); try once more on the new head.
+    if (upd.status !== 422 && upd.status !== 409) throw new RefUpdateUnknownError(upd.status);
+    // 422/409: GitHub refused it (not a fast-forward: main moved between our reads); try once more on the new head.
   }
   return { status: "stale", changed: [] };
 }

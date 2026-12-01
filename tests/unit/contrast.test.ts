@@ -77,6 +77,9 @@ describe("contrast helper", () => {
     expect(ratio([0, 0, 0, 1], [255, 255, 255, 1])).toBeCloseTo(21, 5);
     expect(ratio(parseColor("#767676"), [255, 255, 255, 1])).toBeCloseTo(4.54, 1);
   });
+  it("the dark and contrast blocks were found (the checks below are not vacuous)", () => {
+    for (const [n, b] of Object.entries({ light, darkMedia, darkForced, moreLight, moreDark })) expect(Object.keys(b).length, n).toBeGreaterThan(2);
+  });
   it("the forced dark block matches the media-query dark block", () => {
     for (const k of Object.keys(darkMedia)) expect(darkForced[k], k).toBe(darkMedia[k]);
   });
