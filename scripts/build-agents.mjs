@@ -5,10 +5,12 @@
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { join, relative, extname } from "node:path";
 
-const root = new URL("..", import.meta.url).pathname;
-const MODEL_MAP = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+const ROOT = new URL("..", import.meta.url).pathname;
+// Aliases from docs/04 §4.1. Unknown models fail the build (no silent fallback to another model).
+const MODEL_MAP = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-2" };
 const KNOWN_IDS = new Set(Object.values(MODEL_MAP));
-const LABEL = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" };
+const LABEL = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5", "claude-fable-5-2": "Fable 5.2" };
+const MAX_SKILLS = 32;
 const KNOWLEDGE_EXT = new Set([".md", ".ts", ".mjs", ".js", ".json", ".css", ".html"]);
 const KNOWLEDGE_BUDGET = 90_000;   // characters per agent
 
@@ -56,7 +58,7 @@ function walk(dir, out = []) {
   return out;
 }
 
-function knowledgeFor(name) {
+function knowledgeFor(root, name) {
   const dir = join(root, "knowledge", name);
   if (!existsSync(dir)) return { cards: [], text: "" };
   const files = walk(dir).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -73,7 +75,7 @@ function knowledgeFor(name) {
 }
 const rank = (p) => (p.endsWith("README.md") ? 0 : p.includes("/docs/") ? 1 : p.endsWith(".md") ? 2 : 3);
 
-export function buildAgents() {
+export function buildAgents({ root = ROOT } = {}) {
   const agentsDir = join(root, ".claude", "agents");
   const cards = []; const prompts = {}; const errors = []; const names = new Set();
   for (const file of readdirSync(agentsDir).filter((f) => f.endsWith(".md")).sort()) {
@@ -85,15 +87,21 @@ export function buildAgents() {
       if (typeof data.description !== "string" || !data.description.trim()) throw new Error("description is required");
       names.add(data.name);
       const model = resolveModel(data.model);
-      const skills = Array.isArray(data.skills) ? data.skills : [];
+      if (data.skills !== undefined && !Array.isArray(data.skills)) throw new Error("skills must be a YAML list");
+      const skills = data.skills ?? [];
+      if (skills.length > MAX_SKILLS) throw new Error(`at most ${MAX_SKILLS} skills can be preloaded`);
       const skillText = skills.map((s) => {
+        if (!/^[a-z0-9-]+$/.test(s)) throw new Error(`skill name "${s}" is invalid`);
         const p = join(root, ".claude", "skills", s, "SKILL.md");
         if (!existsSync(p)) throw new Error(`skill "${s}" not found`);
-        return `### Skill: ${s}\n\n${parseFrontmatter(readFileSync(p, "utf8")).body.trim()}`;
+        const skill = parseFrontmatter(readFileSync(p, "utf8"));
+        if (skill.data.name !== s) throw new Error(`skill "${s}": name in SKILL.md must equal the folder name`);
+        if (skill.data["disable-model-invocation"] === "true") throw new Error(`skill "${s}" has disable-model-invocation and cannot be preloaded`);
+        return `### Skill: ${s}\n\n${skill.body.trim()}`;
       }).join("\n\n");
       const personality = section(body, "Personality") || data.description;
       const displayName = /\*\*([^*]+)\*\*/.exec(personality)?.[1] ?? data.name;
-      const k = knowledgeFor(data.name);
+      const k = knowledgeFor(root, data.name);
       cards.push({ name: data.name, displayName, description: data.description, model, modelLabel: LABEL[model],
         personality, color: typeof data.color === "string" ? data.color : null, skills, knowledge: k.cards });
       prompts[data.name] = `# Agent: ${data.name}\n\n${body.trim()}\n\n# Preloaded skills\n\n${skillText || "(none)"}\n\n# Knowledge folder: knowledge/${data.name}/${k.text || "\n\n(empty)"}`;
@@ -107,7 +115,7 @@ export function buildAgents() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { cards, prompts, errors } = buildAgents();
   if (errors.length) { console.error("Agent manifest errors:\n  " + errors.join("\n  ")); process.exit(1); }
-  const out = join(root, "netlify", "lib", "_generated");
+  const out = join(ROOT, "netlify", "lib", "_generated");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "agents.json"), JSON.stringify(cards, null, 2));
   writeFileSync(join(out, "agents-prompts.json"), JSON.stringify(prompts));

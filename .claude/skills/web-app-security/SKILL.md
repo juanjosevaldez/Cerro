@@ -8,15 +8,15 @@ user-invocable: false
 
 ## Authentication (D7: Supabase, no password gate)
 - The browser sends the Supabase access token as `Authorization: Bearer`. Every console function verifies it server-side (`netlify/lib/auth.ts`) before doing anything.
-- Asymmetric projects: `jose` `jwtVerify(token, createRemoteJWKSet(<SUPABASE_URL>/auth/v1/.well-known/jwks.json), { issuer: <SUPABASE_URL>/auth/v1, audience: "authenticated" })`. HS256 projects: ask the Auth server, `GET /auth/v1/user` with `apikey` and `Authorization: Bearer`. Details: `knowledge/security-engineer/docs/supabase-auth-jwt-verification.md`.
-- Authorize with `app_metadata.role === "super_admin"` only. Never trust `user_metadata` (users can edit it). Fail closed: any error is 401/403.
+- Asymmetric projects: `jose` `jwtVerify(token, createRemoteJWKSet(<SUPABASE_URL>/auth/v1/.well-known/jwks.json), { issuer: <SUPABASE_URL>/auth/v1, audience: "authenticated", algorithms: ["ES256", "RS256"], requiredClaims: ["exp", "iat", "sub"] })`. HS256 projects: ask the Auth server, `GET /auth/v1/user` with `apikey` and `Authorization: Bearer`, and require the returned `id` to equal `sub`. No other `alg` (no `none`, no `EdDSA`). Details: `knowledge/security-engineer/docs/supabase-auth-jwt-verification.md`.
+- `SUPABASE_URL` must be an https origin with no path (`netlify/lib/env.ts`); the issuer is built from it.
+- Authorize with `app_metadata.role === "super_admin"` only, and the token's `role === "authenticated"`, not anonymous. Never trust `user_metadata` (users can edit it). Fail closed: any error is 401/403; a config error is 503.
 - No service-role key. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are public. No `CONSOLE_PASSWORD_HASH`, no `SESSION_SECRET`, no `/api/auth/login`.
 - A role change takes effect when the token refreshes.
 
 ## Requests
-- CSRF: state-changing requests require `Origin` equal to the site origin, plus a per-proposal token for Approve.
-- Require a fresh Supabase sign-in for Approve if the session is older than 15 min.
-- The token is a bearer header, not a cookie, so classic CSRF is weaker, but keep the Origin check.
+- CSRF: the token is a bearer header set by JS, never a cookie, so a cross-site page can't send it; functions send no CORS headers. Keep defence in depth on every POST: `originAllowed` (reject `Sec-Fetch-Site` other than `same-origin`, require `Origin` equal to the site origin). The bearer token replaces the per-proposal CSRF token of the old cookie design.
+- Approve needs a sign-in within 15 min: `requireRecentAdmin` checks the latest `amr[].timestamp` (never `iat`, which resets on refresh) and returns `401 { "error": "reauth_required", "maxAgeSec": 900 }`. The UI asks the user to sign in again, then retries.
 - Validate every input server-side: method, content type, size (chat ≤ 20 messages × 8 KB), and schema.
 - Errors are generic to the client and detailed only in logs.
 
@@ -31,5 +31,5 @@ Agent and model output is untrusted: sanitise markdown (DOMPurify) and never inj
 
 ## Secrets
 - Never in client code. No `VITE_` prefix on secrets.
-- supabase-js keeps the session in `localStorage`, so XSS could read it: keep the CSP strict and render text only.
+- supabase-js session storage: the console uses `sessionStorage` (`createClient(..., { auth: { storage: window.sessionStorage } })`), so the token lives only in the console tab and the public forecast pages on the same origin can't read it. XSS in the console tab could still read it: keep the CSP strict, render text only, keep refresh-token rotation on in Supabase, and rely on the Approve step-up (a stolen token can't approve after 15 min).
 - The post-build scan of `dist/` for `sk-ant-`, `github_pat_` and env values fails the build on a match.

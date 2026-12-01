@@ -126,14 +126,14 @@ export async function runChat(opts: { agent: AgentCard; messages: ChatMessage[];
         opts.send("notice", { message: "The agent declined to answer this request. Try rewording it." });
         break;
       }
-      if (stop === "pause_turn") { history.push({ role: "assistant", content: echoContent(msg.content as Block[]) }); continue; }
+      if (stop === "pause_turn") { history.push({ role: "assistant", content: echoContent(msg.content as unknown as Block[]) }); continue; }
       if (stop === "max_tokens") { opts.send("notice", { message: "The answer was cut short." }); break; }
       if (stop === "model_context_window_exceeded") { opts.send("notice", { message: "This conversation is too long. Start a new chat." }); break; }
       if (stop !== "tool_use") break;                                   // end_turn, stop_sequence, unknown
 
-      history.push({ role: "assistant", content: echoContent(msg.content as Block[]) });
+      history.push({ role: "assistant", content: echoContent(msg.content as unknown as Block[]) });
       const results: Anthropic.ToolResultBlockParam[] = [];
-      for (const block of echoContent(msg.content as Block[])) {
+      for (const block of echoContent(msg.content as unknown as Block[])) {
         if (block.type !== "tool_use") continue;
         const b = block as unknown as Anthropic.ToolUseBlock;
         const input = b.input as { path?: unknown; prefix?: unknown } | null;

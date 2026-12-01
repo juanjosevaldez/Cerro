@@ -20,10 +20,15 @@ const { payload } = await jwtVerify(token, jwks, { issuer: base, audience: "auth
 ```
 Then check `payload.app_metadata?.role === "super_admin"` (see "Authorization" below).
 
+What `netlify/lib/auth.ts` adds on top of the docs' minimum (reviewed by Vera, 2026-12-01):
+- `algorithms: ["ES256", "RS256"]` pinned, and `requiredClaims: ["exp", "iat", "sub"]`: jose only checks `exp` when it is present, so require it.
+- `clockTolerance: 30` s; JWKS cached 10 min in the warm function, refetch at most every 30 s (an unknown `kid` after key rotation triggers one), 5 s fetch timeout.
+- Also refuse `role !== "authenticated"` (e.g. `anon`, `service_role`) and `is_anonymous === true`.
+
 ## Algorithms
-- `alg` is one of `HS256`, `ES256`, `RS256`.
-- **HS256 (legacy shared secret):** we hold no JWT secret (D7), so do not verify locally. Ask the Auth server instead: `GET https://<project-ref>.supabase.co/auth/v1/user` with the headers `apikey: <SUPABASE_ANON_KEY>` and `Authorization: Bearer <access token>`. A 200 response means the token is valid; the body is the user (including `app_metadata`). Any other status means reject.
-- Pin the algorithms you accept; never accept `none`.
+- `alg` is one of `HS256`, `ES256`, `RS256`. We accept nothing else (no `EdDSA`: not in the docs cited above; no `none`).
+- **HS256 (legacy shared secret):** we hold no JWT secret (D7), so do not verify locally. Ask the Auth server instead: `GET https://<project-ref>.supabase.co/auth/v1/user` with the headers `apikey: <SUPABASE_ANON_KEY>` (the publishable key) and `Authorization: Bearer <access token>`. A 200 response means the token is valid; the body is the user (including `app_metadata`). Any other status means reject.
+  - `auth.ts` then requires the returned `id` to equal the token's `sub`, takes `app_metadata` from the server's record (so a demotion applies at once on this path), and reads `iss`, `aud`, `role`, `amr` from the now-validated token. Expired tokens are refused before the call; the call has a 5 s timeout.
 
 ## Access token claims
 | Claim | Value or meaning |
@@ -43,9 +48,10 @@ SDK route: `supabase.auth.getClaims()` verifies the token (JWKS for asymmetric k
 ## Authorization rule for Beach Day
 - Allow only when the verified token has `app_metadata.role === "super_admin"`. Take the role from `app_metadata` only; the top-level `role` claim is always `authenticated` and `user_metadata` can be edited by the user.
 - Fail closed: missing header, bad signature, wrong `iss`/`aud`, expired token, JWKS fetch failure or missing role all give 401 (not signed in) or 403 (signed in, not `super_admin`).
-- A role change shows up only in newly issued tokens, so it takes effect after the token refreshes.
-- Re-authentication for Approve (session older than 15 min) can use `amr[].timestamp` or `iat` from the token.
+- A role change shows up only in newly issued tokens, so on the JWKS path it takes effect after the token refreshes (default access-token lifetime 1 h). On the HS256 path it is immediate.
+- Re-authentication for Approve: use the latest `amr[].timestamp` (when the user last signed in), **never `iat`**. `iat` is reset on every token refresh, so a stolen refresh token would pass an `iat` check. `requireRecentAdmin` refuses with `401 { "error": "reauth_required", "maxAgeSec": 900 }` and `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=900` (the RFC 9470 step-up form).
 
 ## Not covered / unverified
-- Exact `EdDSA` support: the ADR lists it, the docs read above list only HS256, ES256 and RS256.
-- The `/auth/v1/user` response shape beyond "returns the user": check before relying on fields.
+- `EdDSA`: resolved by not accepting it (the docs above list only HS256, ES256, RS256). Add it only with a source.
+- `/auth/v1/user` body: `auth.ts` relies only on `id`, `email` and `app_metadata` (the GoTrue user object); anything else is unused. Not re-read from the docs (supabase.com unreachable from the agent sandbox on 2026-12-01).
+- `amr[].timestamp` units (`auth.ts` assumes Unix seconds and converts milliseconds defensively) and that `amr` keeps the original sign-in time across refreshes: from memory of Supabase's Auth server behaviour, **unverified**. If `amr` were refreshed, the step-up would be weaker but still fail closed for tokens with no `amr`.

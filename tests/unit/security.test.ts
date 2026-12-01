@@ -1,7 +1,8 @@
 // Allow-list, path traversal, test-mode guard and the agent manifest (Vera's checks, Petra's tests).
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
-import { exportJWK, generateKeyPair, SignJWT, type KeyLike } from "jose";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+type KeyLike = CryptoKey;
 import { checkReadPath, checkWritePath } from "../../netlify/lib/allowlist.ts";
 import { config, isTestMode, runningOnNetlify } from "../../netlify/lib/env.ts";
 import { validateProposalInput } from "../../netlify/lib/proposals.ts";

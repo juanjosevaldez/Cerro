@@ -12,7 +12,7 @@ export default async (req: Request, _context: Context) => {
   if (!originAllowed(req)) return errors.forbidden("bad_origin");
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;
-  if (!process.env.ANTHROPIC_API_KEY) return errors.unavailable("ANTHROPIC_API_KEY is not set");
+  if (!process.env.ANTHROPIC_API_KEY) return errors.unavailable("Claude is not configured");
 
   let parsed: ReturnType<typeof parseChatBody>;
   try { parsed = parseChatBody(await readJson(req, 200_000)); } catch { return errors.badRequest(); }

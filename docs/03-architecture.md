@@ -1,163 +1,219 @@
 # 3. Architecture: static Netlify site + Netlify Functions
 
-## 3.1 Overview
+Owner: `software-architect`. Last updated 2026-12-01 to match the build. Decision records: [ADR index](#38-decision-records). Project-lead decisions: [decisions.md](decisions.md) (D1–D7).
+
+## 3.1 Overview (as built)
 
 ```
-                         ┌──────────────────────── Netlify ────────────────────────┐
- Phone (PWA)             │                                                          │
- ┌──────────────┐  HTTPS │  CDN: static build (index.html, JS, CSS, icons,          │
- │ UI + scorer  │◄──────►│       manifest.webmanifest, sw.js, beaches.json,         │
- │ Service      │        │       agents.json  ← generated at build from .claude/agents)
- │ worker cache │        │                                                          │
- └──────┬───────┘        │  Functions (netlify/functions, TypeScript):              │
-        │                │   /api/forecast        (optional proxy + CDN cache)      │
-        │ direct         │   (sign-in: Supabase Auth, hosted; JWT checked per fn D7)│
-        ▼                │   /api/agents          list agents (from agents.json)    │
- api.open-meteo.com      │   /api/agents/chat     Claude API, streamed (≤ 60 s)     │
- marine-api.open-meteo   │   /api/jobs/start      → background fn (≤ 15 min)        │
-                         │   /api/jobs/:id        poll job status                    │
-                         │   /api/proposals/:id/approve  → GitHub commit            │
-                         │                                                          │
-                         │  Netlify Blobs: sessions, rate-limit counters, jobs,     │
-                         │                 proposals, audit log                     │
-                         └───────────────┬───────────────────────┬──────────────────┘
+                         ┌──────────────────────── Netlify ─────────────────────────┐
+ Phone (PWA)             │  CDN: static Vite build in dist/                           │
+ ┌──────────────┐  HTTPS │   index.html, how-it-works/, resources/, guide/,           │
+ │ UI + scorer  │◄──────►│   console/, offline.html, assets/*.js|css, icons,          │
+ │ (in browser) │        │   manifest.webmanifest, sw.js, _headers (CSP, generated)   │
+ │ Service      │        │                                                            │
+ │ worker cache │        │  Functions (netlify/functions/*.mts), console only:        │
+ └──┬────────┬──┘        │   GET  /api/agents                    agent list           │
+    │        │           │   POST /api/agents/chat               Claude, SSE (≤ 50 s) │
+    │direct  │console    │   GET  /api/proposals/:id             diff view            │
+    ▼        ▼ sign-in   │   POST /api/proposals/:id/approve     → one commit on main │
+ api.open-meteo.com      │   POST /api/proposals/:id/reject                           │
+ marine-api.open-meteo   │  every function: requireAdmin (Supabase JWT, super_admin)  │
+             <project>.supabase.co ◄───── JWKS / auth/v1/user (from functions) ──────┤
+ (Supabase Auth, hosted, D7)            │                                            │
+                         │  Netlify Blobs (strong): ratelimit, proposals, audit       │
+                         └───────────────┬───────────────────────┬────────────────────┘
                                          │                       │
                                  api.anthropic.com        api.github.com
-                                 (ANTHROPIC_API_KEY)      (GITHUB_TOKEN, 1 repo)
-                                                                 │ push to main
+                                 (ANTHROPIC_API_KEY)      (GITHUB_TOKEN, 1 repo, D5)
+                                                                 │ fast-forward main (D3)
                                                                  ▼
                                                    Netlify continuous deploy (rebuild)
 ```
 
-The **public Beach Day app needs no server at all**: the browser calls Open-Meteo directly (no key) and runs the scorer locally. Functions exist only for the Agent Console (and an optional forecast proxy).
+- **The public Beach Day app needs no server.** The browser calls Open-Meteo directly (no key) and scores locally (rationale in §3.4 and in the worked example `knowledge/software-architect/examples/01-adr-0001-score-in-browser.md`).
+- **Functions exist only for the Agent Console** (D1). There is no `/api/forecast` proxy.
+- **The only hosts the browser contacts** are self, `api.open-meteo.com` and `marine-api.open-meteo.com`, plus the Supabase project origin (console sign-in, D7).
+  - The browser **never** contacts `api.anthropic.com` or `api.github.com`.
+  - CSP `connect-src` enforces this (§3.5). `github.com` appears in the browser only as a link to the commit.
+- **Not built:** background jobs, `/api/jobs/*`, server-side chat sessions ([ADR 0003](adr/0003-bounded-streaming-chat-no-background-jobs.md)), and the password gate (replaced by Supabase, D7).
 
-## 3.2 Suggested repository layout
+## 3.2 Repository layout and module boundaries
 
 ```
-/                       netlify.toml, package.json, tsconfig.json
-/src                    app code (UI, scorer, api clients)
-  /scoring              pure scoring functions + unit tests
-  /data/beaches.json
-/public                 manifest.webmanifest, icons, sw.js (or generated)
-/netlify/functions      one file per endpoint (*.mts)
-/netlify/lib            shared server code: auth, rate limit, allow-list, github, anthropic
-/scripts/build-agents.mjs   reads .claude/agents/*.md → dist/agents.json
-/.claude/agents         agent definitions (Markdown + YAML frontmatter)
-/docs                   this research
-/tests                  unit, function, e2e (Playwright)
+/                         netlify.toml, package.json (+ lockfile), tsconfig.json, vite.config.ts, vitest/playwright configs
+index.html, */index.html  Vite multi-page entries (ADR 0001); offline.html
+/src                      browser code only
+  /scoring                PURE scorer: types.ts (contracts), score.ts. No I/O, clock, DOM or locale.
+  /api/open-meteo.ts      Open-Meteo Forecast + Marine client, 30-min localStorage cache
+  /ui/day-view.ts         Today card and day list (textContent only)
+  /console                Agent Console page: main.ts (supabase-js), sse.ts, diff.ts
+  /pages/static.ts, pwa.ts, copy.ts, main.ts, /data/beaches.json, /styles
+/public                   manifest.webmanifest, icons, sw.js (template; postbuild fills version + precache list)
+/netlify/functions        one thin file per endpoint (*.mts)
+/netlify/lib              shared server code: auth, http (headers, errors, origin), env, store (Blobs),
+                          cost (quotas), chat, agent-tools, allowlist, github, proposals, agents-data
+  /_generated             agents.json + agents-prompts.json (built from .claude/agents; bundled into functions, never into dist/)
+/scripts                  build-agents.mjs, lint.mjs, postbuild.mjs, local mocks/demo, make-icons.mjs
+/tests                    unit/ (vitest), functions/ (vitest, mocked Claude/GitHub/Supabase), e2e/ (Playwright + axe)
 ```
 
-**Built (2026-12-01):** vanilla TypeScript + Vite multi-page, see [ADR 0001](adr/0001-vanilla-typescript-and-vite.md). The agent manifest is generated into `netlify/lib/_generated/` (not `dist/`). The original note follows: framework choice (vanilla + Vite, Preact, React, Svelte…) was open. Recommendation: **Vite + a light framework (Preact or Svelte)**, because bundle size matters on phones and Vite has first-class Netlify support (`@netlify/vite-plugin` runs functions inside the Vite dev server).
+Dependency rules (enforced by `scripts/lint.mjs`, which runs in `npm run build`):
 
-## 3.3 Netlify Functions facts that shape the design
-
-From Netlify docs ([configuration defaults](https://docs.netlify.com/build/functions/configuration), [API reference](https://docs.netlify.com/build/functions/api), [background functions](https://docs.netlify.com/build/functions/background-functions/), [get started](https://docs.netlify.com/build/functions/get-started/)):
-
-| Setting | Value |
+| Rule | Enforcement |
 |---|---|
-| Directory | `netlify/functions/` (`hello.mts`, or `hello/index.mts`) |
-| Signature | `export default async (req: Request, context: Context) => Response` and `export const config: Config = { path: "/api/..." }` |
-| Routing | Default `/.netlify/functions/<name>`; with `config.path`, **only** the custom path works |
-| Default region | `cmh` (US East, Ohio); configurable |
-| Memory | 1024 MB default (up to 4096 MB on paid credit plans) |
-| **Synchronous execution limit** | **60 s** (not configurable) |
-| **Streaming** (return a `ReadableStream` body) | **60 s** execution, **20 MB** response |
-| **Background** (`config.background: true` or `-background` file suffix) | **15 min**; client gets an immediate **202**; return value discarded; retried after 1 min then 2 min on error; available on Free, Personal, Pro and Enterprise |
-| Scheduled | 30 s |
-| Payload | 6 MB buffered; **256 KB** for background request/response |
-| `context.waitUntil()` | Finish work after responding, still bounded by the function limit |
+| `src/**` never imports `netlify/**` | lint |
+| `src/scoring/**` is pure: no `fetch`, storage, DOM, `Date.now`/`new Date` | lint, plus `import type` only into the scorer |
+| No `innerHTML` / `outerHTML` / `insertAdjacentHTML` / `document.write` in `src/` | lint |
+| No `process.env` / `import.meta.env.VITE_*` in `src/`; Vite `envPrefix` is `BEACHDAY_PUBLIC_` | lint + `vite.config.ts` |
+| Supabase URL and anon key reach the browser only through `define` in the console bundle | `vite.config.ts` |
+| Functions log no environment variables | lint |
+| Direction: `ui` → `scoring` (types, `formatHour`); `api` → `scoring/types`; `main` wires `api` → `scoring` → `ui` | review |
 
-> **Discrepancy to note:** the older *Lambda compatibility* page still says streaming functions have a **10 s** limit; the current API reference and configuration table say **60 s**. Use the modern API (`export default`), and confirm with a 45 s test stream after the first deploy.
+Gap: no automated check for external hosts in `src/`. CSP blocks them at runtime. A lint rule is requested (see the architect's report).
+
+## 3.3 Contracts
+
+- **`DayResult` (scorer → UI)**, `src/scoring/types.ts`:
+  - The fields from `docs/01` §1.5: `date`, `verdict`, `score`, `bestWindow`, `reasons`, `uvMax`, `uvAdvice`, `waveFtMax`, `waterTempF`, `confidence` and `hours: HourResult[]`.
+  - Plus `dailyAverage`, the "also expose the daily average" output from §1.4.
+  - Invariants: score is an integer 0–100 and never NaN; `no-go` ⇔ score 0; 1–3 reasons; date is `YYYY-MM-DD` in `America/New_York`.
+  - Checked on 2026-12-01 against the real scorer with the Open-Meteo fixtures (with and without marine data) using `knowledge/software-architect/examples/contracts.ts`.
+- **`DayIn` / `HourIn` (API client → scorer).**
+  - Local-time strings, never parsed with `Date`.
+  - Units are in the names (`feelsF`, `windMph`, `waveFt`, `sstF`). Sea-surface temperature is converted °C → °F in the client.
+  - Marine fields are optional (missing beyond the 8-day marine horizon or on error), and the weights re-normalise.
+- **Console HTTP API.**
+  - JSON with `{ error, detail? }` on failure.
+  - Chat streams SSE events: `text`, `tool`, `proposal`, `notice`, `error`, `done`.
+  - Proposal shape: `publicProposal()` in `netlify/lib/proposals.ts`.
+
+## 3.4 Weather data path (option A, built)
+
+- Browser → Open-Meteo directly. There is one multi-coordinate request per API (Forecast and Marine) for all beaches, with `timezone=America/New_York`.
+- **Caching:**
+  - `src/api/open-meteo.ts` keeps the last good response in `localStorage` for 30 minutes.
+  - The service worker caches Open-Meteo network-first.
+  - When offline, the cached forecast is shown with an "offline" status.
+- **Failures:** if Marine fails, scores re-normalise without waves and water, and confidence is "low". If Forecast fails, the app falls back to the cache, then shows an error.
+- **Option B (`/api/forecast` proxy with a CDN cache) was not built.**
+  - Switch to it if traffic grows past Open-Meteo's per-IP free tier, or if a paid key is ever needed (a key must stay server-side).
+  - Volume estimate: 12 beaches × 2 APIs × 48 refreshes/day ≈ 1,150 calls/day, well under 10,000.
+  - It would need a function, a CSP change and an ADR.
+
+## 3.5 Netlify Functions facts and how the build uses them
+
+From Netlify docs ([configuration](https://docs.netlify.com/build/functions/configuration), [API reference](https://docs.netlify.com/build/functions/api), [background functions](https://docs.netlify.com/build/functions/background-functions/)):
+
+| Setting | Value | Used how |
+|---|---|---|
+| Directory | `netlify/functions/` | 5 files, `*.mts` |
+| Signature | `export default async (req: Request, context: Context) => Response` + `export const config: Config = { path, method }` | All functions. With `config.path`, only the custom path works |
+| Region / memory | `cmh` (US East); 1024 MB (fixed on Free, D4) | defaults |
+| **Synchronous limit** | **60 s** | proposals, approve, reject, agents |
+| **Streaming** | **60 s**, 20 MB | chat: self-imposed 50 s for the turn, ≤ 4 tool rounds (ADR 0003) |
+| **Background** | 15 min, 202, 256 KB payload, retries | **not used yet** (ADR 0003) |
+| Scheduled | 30 s | not used |
+| `context.waitUntil()` | work after responding | audit writes on approve and reject |
+
+> The older Lambda-compatibility page says streaming is limited to 10 s. The modern API reference says 60 s. Confirm with a 45 s test stream after the first deploy.
+
+### Headers
+- **Static files:**
+  - `netlify.toml` sets `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and `X-Frame-Options` for `/*`, the manifest content type, `sw.js` `no-cache`, and immutable caching for `/assets/*`.
+  - The **Content-Security-Policy is not in `netlify.toml`.** `scripts/postbuild.mjs` generates it at build time into `dist/_headers`:
+    - `connect-src 'self' https://api.open-meteo.com https://marine-api.open-meteo.com <Supabase origin>`;
+    - the Supabase origin is taken from `SUPABASE_URL` and must be https on Netlify (D7).
+  - Adding any browser-contacted host means changing `postbuild.mjs` deliberately and recording it here.
+- **Functions:** Netlify does not apply custom headers to function responses ([docs](https://docs.netlify.com/manage/routing/headers/)). Every function response goes through `netlify/lib/http.ts` `SECURITY_HEADERS`: `cache-control: no-store`, CSP `default-src 'none'; frame-ancestors 'none'`, `nosniff`, `referrer-policy: no-referrer`, `X-Frame-Options: DENY`.
 
 ### Environment variables ([docs](https://docs.netlify.com/build/functions/environment-variables))
+- A changed value needs a new deploy.
+- On the Free plan, scopes can't be chosen, so secrets are also visible to builds (D4). Never print them.
+- Never use a `VITE_` prefix.
 
-- Read with `process.env.NAME` (or `Netlify.env.get("NAME")`).
-- Variables must include the **Functions** scope (scope selection is Pro+; otherwise all scopes apply).
-- **A new deploy is required** for changed values: *"Each deploy uses the environment variable values that were set at the time of deployment."*
-- Lambda-compatibility mode limits all variables to **4 KB** total; keep secrets short.
-- Mark secrets as **secret** in the UI. **Never** prefix them with `VITE_` (or any bundler public prefix), which would inline them into the browser bundle.
-
-| Variable | Purpose |
-|---|---|
-| `ANTHROPIC_API_KEY` | Claude API (functions only) |
-| `GITHUB_TOKEN` | Fine-grained PAT, this repo only (see [04](04-agent-console.md)) |
-| `GITHUB_REPO` | `juanjosevaldez/Cerro` |
-| `GITHUB_BRANCH` | `main` |
-| `SUPABASE_URL` | Supabase project URL (public; build and functions), D7 |
-| `SUPABASE_ANON_KEY` | Supabase anon key (public; build and functions), D7 |
-| ~~`CONSOLE_PASSWORD_HASH`~~, ~~`SESSION_SECRET`~~ | Not used since D7 (Supabase replaced the password gate) |
-| `AGENT_DAILY_BUDGET_USD` | Soft spend cap enforced in code |
-| `JOB_RUNNER_SECRET` | Shared secret on the internal call from `/api/jobs/start` to the background function (background jobs are **not built yet**; not needed until they are) |
+| Variable | Secret | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | yes | Claude API (functions only) |
+| `GITHUB_TOKEN` | yes | Fine-grained PAT, this repo only, Contents RW + Metadata R (D5) |
+| `GITHUB_REPO` / `GITHUB_BRANCH` | no | `juanjosevaldez/Cerro` / `main` (validated in `env.ts`) |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | no (public) | Build (CSP, console bundle) and functions (JWT verification), D7 |
+| `AGENT_DAILY_BUDGET_USD` | no | Daily USD cap for chat, enforced in code (default 5) |
+| `CONSOLE_ALLOWED_ORIGIN` | no | Optional extra allowed `Origin` (custom domain) |
+| ~~`CONSOLE_PASSWORD_HASH`~~, ~~`SESSION_SECRET`~~ | — | Not used since D7 |
+| ~~`JOB_RUNNER_SECRET`~~ | — | Not needed until background jobs exist (ADR 0003) |
+| `BEACHDAY_TEST_MODE`, `ANTHROPIC_BASE_URL`, `GITHUB_API_URL` | — | **Local tests only.** Ignored on Netlify; the build fails if test mode is set there |
 
 ### Netlify Blobs ([docs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/))
+- The default is eventual consistency (≤ 60 s). Every store here is opened with `consistency: "strong"` through `netlify/lib/store.ts`.
+- **Stores** ([ADR 0004](adr/0004-blobs-state-layout.md)): `ratelimit` (quota and spend counters), `proposals` (`p_{uuid}`) and `audit` (append-only).
+- **No `sessions` or `jobs` store.** Supabase owns sign-in, chat history is client-side, and jobs are not built.
+- Users are referenced by Supabase `sub` only. No email, IP, token or secret goes in Blobs.
+- Status changes are compare-and-set: ETag `onlyIfMatch`, create with `onlyIfNew`. Approve is single-use (`pending → approving` before any GitHub write).
+- Limits: store name 64 B, key 600 B, metadata 2 KB.
 
-- `@netlify/blobs`; `getStore(name)` is site-wide and survives deploys (use this), `getDeployStore` is per-deploy.
-- `set`, `setJSON`, `get(key, { type: "json" })`, `getWithMetadata`, `delete`, `list({ prefix })`. Conditional writes `onlyIfNew` / `onlyIfMatch` (ETag) allow safe compare-and-set.
-- **Eventually consistent by default** (propagates within 60 s). Use `getStore({ name, consistency: "strong" })` for jobs, proposals, sessions and rate-limit counters.
-- Limits: store name 64 B, key 600 B, metadata 2 KB, object 5 GB. Functions in Go cannot use Blobs (we use TypeScript).
+### Rate limiting and quotas ([docs](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/))
+- **Netlify code-based rules:** the Free plan allows 2 per project, with a window of at most 180 s. Over the limit returns 429. Since D7 moved login to Supabase, the two rules are:
+  1. `/api/proposals/:id/approve`: **10 per 60 s**, `aggregateBy: ["ip", "domain"]`.
+  2. `/api/agents/chat`: **20 per 60 s**, `aggregateBy: ["ip", "domain"]`.
+- **In code** (`netlify/lib/cost.ts`, Blobs counters, UTC days):
+  - 200 chats per user per day;
+  - 20 proposals per day;
+  - a daily USD budget from `AGENT_DAILY_BUDGET_USD`.
+- **Sign-in:** brute-force protection is Supabase Auth's own rate limiting.
 
-Stores: `sessions`, `ratelimit`, `jobs`, `proposals`, `audit`.
+## 3.6 Build and deploy flow
 
-### Rate limiting ([docs](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/))
+1. The Netlify site is linked to the GitHub repo. Production branch is `main`, publish directory is `dist`, Node 22, functions bundled with esbuild.
+2. `npm run build` runs these steps in order; any failure stops the deploy, so the previous deploy stays live (D3 safety net):
+   1. `agents`: `build-agents.mjs` writes `netlify/lib/_generated/`.
+   2. `lint`.
+   3. `typecheck`.
+   4. `test` (vitest: unit and function tests).
+   5. `vite:build`.
+   6. `postbuild:checks`:
+      - refuse test mode on Netlify;
+      - write the `_headers` CSP;
+      - fill the service worker version and precache list;
+      - check the manifest is installable;
+      - scan `dist/` for secrets.
+3. Playwright e2e (`npm run e2e`) is not part of the Netlify build. Run it before merging (`npm run verify`).
+4. Every push to `main` deploys to production. That includes Approve commits (D3), which are one fast-forward commit made through the Git Data API. Pull requests get Deploy Previews.
+5. **Rollback:** publish a previous deploy in Netlify (instant), then `git revert` the bad commit so `main` matches.
 
-- Code-based: `export const config = { path, rateLimit: { windowLimit, windowSize, aggregateBy: ["ip", "domain"] } }`. `windowSize` max **180 s**. Over-limit requests get **429**.
-- Plan limits on rules: **2 per project** on Free/Starter/Personal, 5 on Pro/Enterprise. Since D7 login is Supabase's, so they are spent on `/api/agents/chat` (20/60 s) and `/api/proposals/:id/approve` (10/60 s); enforce everything else (per-session daily quotas, token budget) in code with Blobs counters.
+## 3.7 Dependencies (reviewed 2026-12-01)
 
-## 3.4 Weather data path
+Runtime dependencies (all pinned exactly; lockfile committed):
 
-Two options; start with **A**.
+| Package | Version | Where | Why |
+|---|---|---|---|
+| `@anthropic-ai/sdk` | 1.16.0 | functions | Streaming Messages API, tool types |
+| `@netlify/blobs` | 11.1.12 | functions | State (D1) |
+| `jose` | 6.2.19 | functions | JWKS verification of Supabase JWTs (no dependencies of its own) |
+| `@supabase/supabase-js` | 2.120.0 | `/console/` bundle only | Sign-in (D7); about 59 KB gzip, not loaded on the Beach Day page |
 
-- **A. Browser → Open-Meteo directly.** No function cost, rate limits apply per user IP, service worker caches responses. One request per API for all beaches (multi-coordinate), refreshed at most every 30 min.
-- **B. `/api/forecast` proxy** with `Netlify-CDN-Cache-Control` / `Cache-Control: s-maxage=1800`. Every user gets one shared cached response per beach. Trade-off: all upstream calls then come from Netlify's IPs and count against one shared Open-Meteo quota, which the 30-minute CDN cache keeps small (12 beaches × 2 APIs × 48 refreshes/day ≈ 1,150 calls/day, well under 10,000). Switch to B if traffic grows, or if a paid Open-Meteo key is ever needed (a key must stay server-side).
+Dev dependencies:
+- `vite`, `vitest`, `typescript`, `@playwright/test`, `@axe-core/playwright`, `@netlify/functions` (types) and `@types/node` are pinned.
+- `smol-toml` is `^1.9.1` and is used only by `scripts/local-demo.mjs`. It should be pinned (see the architect's report).
 
-## 3.5 Deploy flow
+## 3.8 Decision records
 
-1. Netlify site linked to GitHub repo, production branch `main`, build command `npm run build` (runs `scripts/build-agents.mjs`, then the unit and function tests, then `vite build`, so a failing test stops a bad commit from replacing the live site; see decision D3), publish dir `dist`.
-2. Every push to `main` triggers a production deploy; pull requests get Deploy Previews.
-3. Agent-approved changes are commits to `main` made by the approve function → they trigger the same deploy (see [04](04-agent-console.md)). A Netlify **build hook** is not needed for that, but can be used to force a redeploy after rotating environment variables.
-4. Rollback: Netlify keeps previous deploys and can publish an older one instantly; Git history allows `git revert`.
-
-### netlify.toml sketch
-
-Netlify applies these custom headers only to static files. Function responses don't get them, so every function returns its own security headers. Source: https://docs.netlify.com/manage/routing/headers/
-
-```toml
-[build]
-  command = "npm run build"
-  publish = "dist"
-
-[functions]
-  directory = "netlify/functions"
-  node_bundler = "esbuild"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; connect-src 'self' https://api.open-meteo.com https://marine-api.open-meteo.com; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(self)"
-
-[[headers]]
-  for = "/manifest.webmanifest"
-  [headers.values]
-    Content-Type = "application/manifest+json"
-
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-```
+| ADR | Title | Status |
+|---|---|---|
+| [0001](adr/0001-vanilla-typescript-and-vite.md) | Vanilla TypeScript + Vite, multi-page | Accepted (technical); project-lead ratification pending |
+| [0002](adr/0002-supabase-auth-for-console.md) | Supabase Auth for the Agent Console | Accepted (D7) |
+| [0003](adr/0003-bounded-streaming-chat-no-background-jobs.md) | Console chat is one bounded streaming call; background jobs deferred | Accepted (technical) |
+| [0004](adr/0004-blobs-state-layout.md) | Server state in Blobs: three stores, strong consistency, compare-and-set | Accepted (technical) |
 
 ## Sources
 
-- Netlify Functions overview — https://docs.netlify.com/build/functions/overview/
-- Get started with functions — https://docs.netlify.com/build/functions/get-started/
-- Functions API reference — https://docs.netlify.com/build/functions/api
-- Functions configuration (limits table) — https://docs.netlify.com/build/functions/configuration
-- Background functions — https://docs.netlify.com/build/functions/background-functions/
-- Lambda compatibility (older streaming limit) — https://docs.netlify.com/build/functions/lambda-compatibility/
-- Environment variables and functions — https://docs.netlify.com/build/functions/environment-variables
-- Netlify Blobs — https://docs.netlify.com/build/data-and-storage/netlify-blobs/
-- Rate limiting — https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/
-- Functions usage and billing (memory) — https://docs.netlify.com/build/functions/usage-and-billing
+- Netlify Functions overview: https://docs.netlify.com/build/functions/overview/
+- Functions API reference: https://docs.netlify.com/build/functions/api
+- Functions configuration (limits table): https://docs.netlify.com/build/functions/configuration
+- Background functions: https://docs.netlify.com/build/functions/background-functions/
+- Lambda compatibility (older streaming limit): https://docs.netlify.com/build/functions/lambda-compatibility/
+- Environment variables and functions: https://docs.netlify.com/build/functions/environment-variables
+- Custom headers (not applied to functions): https://docs.netlify.com/manage/routing/headers/
+- Netlify Blobs: https://docs.netlify.com/build/data-and-storage/netlify-blobs/
+- Rate limiting: https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/
+- Vite env and modes: https://vite.dev/guide/env-and-mode
+- Supabase JWTs and signing keys (via `knowledge/security-engineer/docs/supabase-auth-jwt-verification.md`): https://supabase.com/docs/guides/auth/signing-keys

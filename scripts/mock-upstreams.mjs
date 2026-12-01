@@ -49,6 +49,7 @@ export async function startMocks(port = 54321) {
   const { publicKey, privateKey } = await generateKeyPair("ES256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "mock-key-1", alg: "ES256", use: "sig" };
   const anthropicRequests = [];
+  const anthropicHeaders = [];
 
   // ---- GitHub in-memory repo ----
   const DISK = Symbol("disk");
@@ -76,7 +77,7 @@ export async function startMocks(port = 54321) {
   async function issueSession(email) {
     const u = MOCK_USERS[email];
     const now = Math.floor(Date.now() / 1000);
-    const access = await new SignJWT({ email, role: "authenticated", aal: "aal1", session_id: crypto.randomUUID(), app_metadata: u.app_metadata, user_metadata: u.user_metadata, is_anonymous: false })
+    const access = await new SignJWT({ email, role: "authenticated", aal: "aal1", amr: [{ method: "password", timestamp: now }], session_id: crypto.randomUUID(), app_metadata: u.app_metadata, user_metadata: u.user_metadata, is_anonymous: false })
       .setProtectedHeader({ alg: "ES256", kid: jwk.kid, typ: "JWT" })
       .setSubject(u.id).setIssuer(`${base}/auth/v1`).setAudience("authenticated").setIssuedAt(now).setExpirationTime(now + 3600)
       .sign(privateKey);
@@ -115,6 +116,31 @@ export async function startMocks(port = 54321) {
       const txt = typeof r.content === "string" ? r.content : "";
       if (txt.includes("proposalId")) return [start, ...text("I've proposed the change. Review the diff, then approve it if it looks right.")];
       return [start, ...text(`I read it. It starts with: ${txt.split("\n")[0].slice(0, 80)}`)];
+    }
+    // Refusal mid-stream (no fallback served): partial text, then stop_reason "refusal".
+    if (/refuse/i.test(lastText)) return [start,
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Partial answer that must be discarded" } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "refusal", stop_sequence: null, stop_details: { type: "refusal", category: null, explanation: null } }, usage: { output_tokens: 7 } },
+      { type: "message_stop" }];
+    // Server-side fallback mid-output (refusals-and-fallback guide, streaming): a fallback block marks the hop,
+    // the fallback model continues, and usage.iterations bills each attempt at its own model's rates.
+    if (/fallback/i.test(lastText)) {
+      const to = "claude-opus-5-5";
+      return [start,
+        { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+        { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Before the hop. " } },
+        { type: "content_block_stop", index: 0 },
+        { type: "content_block_start", index: 1, content_block: { type: "fallback", from: { model }, to: { model: to }, trigger: { type: "refusal", category: null } } },
+        { type: "content_block_stop", index: 1 },
+        { type: "content_block_start", index: 2, content_block: { type: "text", text: "" } },
+        { type: "content_block_delta", index: 2, delta: { type: "text_delta", text: "After the hop." } },
+        { type: "content_block_stop", index: 2 },
+        { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 20, iterations: [
+          { type: "message", model, input_tokens: 1000, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+          { type: "fallback_message", model: to, input_tokens: 1000, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }] } },
+        { type: "message_stop" }];
     }
     if (/propose/i.test(lastText)) {
       const before = content(gh.commits.get(gh.head).tree, "docs/README.md") ?? "";
@@ -163,6 +189,7 @@ export async function startMocks(port = 54321) {
     if (p === "/v1/messages" && req.method === "POST") {
       if (req.headers.authorization !== `Bearer ${MOCK_ANTHROPIC_KEY}` && req.headers["x-api-key"] !== MOCK_ANTHROPIC_KEY) return send(res, 401, { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } });
       anthropicRequests.push(body);
+      anthropicHeaders.push({ beta: req.headers["anthropic-beta"] ?? null });
       return sse(res, claudeReply(body));
     }
 
@@ -213,13 +240,13 @@ export async function startMocks(port = 54321) {
   await new Promise((r) => server.listen(port, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   /** Tests only: sign an access token with chosen claims (expired, wrong issuer, …). */
-  async function signToken(email, { expIn = 3600, issuer = `${base}/auth/v1`, audience = "authenticated", key = privateKey, kid = jwk.kid } = {}) {
+  async function signToken(email, { expIn = 3600, issuer = `${base}/auth/v1`, audience = "authenticated", key = privateKey, kid = jwk.kid, authAgeSec = 0 } = {}) {
     const u = MOCK_USERS[email]; const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({ email, role: "authenticated", app_metadata: u.app_metadata, user_metadata: u.user_metadata })
+    return new SignJWT({ email, role: "authenticated", amr: [{ method: "password", timestamp: now - authAgeSec }], app_metadata: u.app_metadata, user_metadata: u.user_metadata })
       .setProtectedHeader({ alg: "ES256", kid }).setSubject(u.id).setIssuer(issuer).setAudience(audience)
       .setIssuedAt(now - 7200).setExpirationTime(now + expIn).sign(key);
   }
-  return { url: base, close: () => new Promise((r) => server.close(() => r())), anthropicRequests, gh, signToken, issueSession };
+  return { url: base, close: () => new Promise((r) => server.close(() => r())), anthropicRequests, anthropicHeaders, gh, signToken, issueSession };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

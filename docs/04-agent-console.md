@@ -164,8 +164,8 @@ Commit message format: `agent(<name>): <title>` + body with the summary, proposa
 
 | Threat | Control |
 |---|---|
-| Stranger uses the console / burns API credit | Supabase sign-in, verified server-side in every function, and `app_metadata.role === "super_admin"` (D7); Netlify rate limit on chat and approve; per-session and per-day token/USD budget in Blobs |
-| Brute-force the password | Login is handled by Supabase Auth (its own rate limits apply; check them in the Supabase dashboard); long random password or Google sign-in; a stolen non-admin account still gets 403 |
+| Stranger uses the console / burns API credit | Supabase sign-in, verified server-side in every function, and `app_metadata.role === "super_admin"` (D7); Netlify rate limit on chat and approve; per-user daily chat quota and a daily USD budget in Blobs (`netlify/lib/cost.ts`) |
+| Brute-force or credential stuffing at sign-in | Sign-in is handled by Supabase Auth (its own rate limits apply; check them in the Supabase dashboard); long random password or Google sign-in; a stolen non-admin account still gets 403 |
 | API key or GitHub token leaks to the browser | Keys only in Netlify env vars with Functions scope, marked secret; never `VITE_`-prefixed; functions never echo env or raw upstream errors; CSP `connect-src` excludes `api.anthropic.com` and `api.github.com` so even injected JS cannot call them directly with a stolen key |
 | Agent (or prompt injection) changes something dangerous | **Write allow-list** + **deny-list**, validated at proposal and again at approval; human approval with a visible diff |
 | Agent escalates its own power | Deny writes to `netlify/functions/**`, `netlify/lib/**`, `netlify.toml`, `package.json`, lockfiles, `.github/**`, `.claude/**`, `scripts/**`, `docs/security*` |

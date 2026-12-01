@@ -1,18 +1,19 @@
 // POST /api/proposals/:id/approve — re-validate, then ONE atomic commit on main (D3), fast-forward only.
 // Single use: the status moves pending -> approving with an ETag compare-and-set before any GitHub write.
+// Step-up: Approve deploys to production, so it needs a sign-in within 15 minutes (401 reauth_required).
 // Netlify rate-limit rule 2 of 2 (Free plan, D4): 10 requests per 60 s per IP.
 import type { Config, Context } from "@netlify/functions";
-import { requireAdmin } from "../lib/auth.ts";
+import { requireRecentAdmin } from "../lib/auth.ts";
 import { errors, json, originAllowed } from "../lib/http.ts";
-import { audit, getProposal, PROPOSAL_TTL_MS, publicProposal, updateProposal, validateProposalInput, type Proposal } from "../lib/proposals.ts";
-import { commitFiles } from "../lib/github.ts";
+import { audit, commitMessage, getProposal, PROPOSAL_TTL_MS, publicProposal, updateProposal, validateProposalInput, type Proposal } from "../lib/proposals.ts";
+import { commitFiles, type CommitResult } from "../lib/github.ts";
 
 export default async (req: Request, context: Context) => {
   if (req.method !== "POST") return errors.methodNotAllowed();
   if (!originAllowed(req)) return errors.forbidden("bad_origin");
-  const admin = await requireAdmin(req);
+  const admin = await requireRecentAdmin(req);
   if (admin instanceof Response) return admin;
-  if (!process.env.GITHUB_TOKEN) return errors.unavailable("GITHUB_TOKEN is not set");
+  if (!process.env.GITHUB_TOKEN) return errors.unavailable("GitHub is not configured");
 
   const found = await getProposal(context.params?.id ?? "");
   if (!found) return errors.notFound();
@@ -31,24 +32,29 @@ export default async (req: Request, context: Context) => {
   if (etag === null) return json(409, { error: "already_handled" });
   p = { ...p, status: "approving" };
 
+  let result: CommitResult;
   try {
-    const result = await commitFiles({
+    result = await commitFiles({
       baseCommitSha: p.baseCommitSha,
-      // No email or user id in the message: commits are public. Who approved is in the audit log (Blobs).
-      message: `agent(${p.agent}): ${p.title}\n\n${p.summary}\n\nProposal: ${p.id}\nApproved via Agent Console`,
-      files: p.files.map((f) => ({ path: f.path, content: f.action === "delete" ? null : f.content })),
+      message: commitMessage(p),
+      files: p.files.map((f) => ({ path: f.path, content: f.action === "delete" ? null : f.content, before: f.before })),
     });
-    const next: Proposal = result.status === "committed"
-      ? { ...p, status: "committed", commitSha: result.sha, commitUrl: result.url }
-      : { ...p, status: "stale", staleFiles: result.changed };
-    await updateProposal(next, etag);
-    context.waitUntil?.(audit(`proposal.${next.status}`, { id: p.id, agent: p.agent, by: admin.userId, sha: next.commitSha ?? null }));
-    return json(result.status === "committed" ? 200 : 409, { proposal: publicProposal(next) });
   } catch (e) {
     console.error("approve failed", e instanceof Error ? e.message : "unknown");
-    await updateProposal({ ...p, status: "pending" }, etag);   // nothing was written; allow a retry
+    // The ref update is the last step, so main was not moved; allow a retry.
+    await updateProposal({ ...p, status: "pending" }, etag).catch(() => undefined);
     return json(502, { error: "commit_failed" });
   }
+
+  // From here main may already have moved: never fall back to "pending" (a retry would try to commit twice).
+  const next: Proposal = result.status === "committed"
+    ? { ...p, status: "committed", commitSha: result.sha, commitUrl: result.url }
+    : { ...p, status: "stale", staleFiles: result.changed };
+  const saved = await updateProposal(next, etag).catch(() => null);
+  if (saved === null) console.error("approve: status write failed after GitHub step", p.id, next.status);
+  // Audit: user id (Supabase sub) only, no email.
+  context.waitUntil?.(audit(`proposal.${next.status}`, { id: p.id, agent: p.agent, by: admin.userId, sha: next.commitSha ?? null }));
+  return json(result.status === "committed" ? 200 : 409, { proposal: publicProposal(next) });
 };
 
 export const config: Config = {

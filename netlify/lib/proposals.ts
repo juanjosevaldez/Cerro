@@ -65,3 +65,19 @@ export async function audit(event: string, data: Record<string, unknown>): Promi
   try { await store("audit").set(`${new Date().toISOString()}-${randomUUID().slice(0, 8)}`, { event, ...data }, { onlyIfNew: true }); }
   catch { console.error("audit write failed", event); }
 }
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// Git trailers (Co-authored-by:, Signed-off-by:, …) would attribute the public commit to someone; drop them.
+const TRAILER_RE = /^[A-Za-z][A-Za-z-]*-by:.*$/gim;
+const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(EMAIL_RE, "[email removed]");
+
+/**
+ * Public commit message for an approved proposal (github-commits-api skill). Model-written title and summary
+ * are untrusted: one-line title, no control characters, no email addresses, no trailers. Who approved is
+ * kept only in the audit store (user id), never in the public history.
+ */
+export function commitMessage(p: Pick<Proposal, "id" | "agent" | "title" | "summary">): string {
+  const title = clean(p.title).replace(/\s+/g, " ").trim().slice(0, 120);
+  const summary = clean(p.summary).replace(TRAILER_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+  return `agent(${p.agent}): ${title}\n\n${summary ? `${summary}\n\n` : ""}Proposal: ${p.id}\nApproved via Agent Console`;
+}
