@@ -1,6 +1,6 @@
 # 3. Architecture: static Netlify site + Netlify Functions
 
-Owner: `software-architect`. Last updated 2026-12-01 to match the build. Decision records: [ADR index](#38-decision-records). Project-lead decisions: [decisions.md](decisions.md) (D1–D7).
+Owner: `software-architect`. Last updated 2026-12-01 (wave 2) to match the build. Decision records: [ADR index](#38-decision-records). Project-lead decisions: [decisions.md](decisions.md) (D1–D7).
 
 ## 3.1 Overview (as built)
 
@@ -15,7 +15,7 @@ Owner: `software-architect`. Last updated 2026-12-01 to match the build. Decisio
  └──┬────────┬──┘        │   GET  /api/agents                    agent list           │
     │        │           │   POST /api/agents/chat               Claude, SSE (≤ 50 s) │
     │direct  │console    │   GET  /api/proposals/:id             diff view            │
-    ▼        ▼ sign-in   │   POST /api/proposals/:id/approve     → one commit on main │
+    ▼        ▼ sign-in   │   POST /api/proposals/:id/approve     → commit (step-up)   │
  api.open-meteo.com      │   POST /api/proposals/:id/reject                           │
  marine-api.open-meteo   │  every function: requireAdmin (Supabase JWT, super_admin)  │
              <project>.supabase.co ◄───── JWKS / auth/v1/user (from functions) ──────┤
@@ -67,15 +67,15 @@ Dependency rules (enforced by `scripts/lint.mjs`, which runs in `npm run build`)
 | No `process.env` / `import.meta.env.VITE_*` in `src/`; Vite `envPrefix` is `BEACHDAY_PUBLIC_` | lint + `vite.config.ts` |
 | Supabase URL and anon key reach the browser only through `define` in the console bundle | `vite.config.ts` |
 | Functions log no environment variables | lint |
+| `src/**` names no external `https://` host except `api.open-meteo.com` and `marine-api.open-meteo.com` (fetched) and `github.com` (commit links only, never fetched); the Supabase origin comes from build-time `define`, not a literal | lint |
 | Direction: `ui` → `scoring` (types, `formatHour`); `api` → `scoring/types`; `main` wires `api` → `scoring` → `ui` | review |
-
-Gap: no automated check for external hosts in `src/`. CSP blocks them at runtime. A lint rule is requested (see the architect's report).
 
 ## 3.3 Contracts
 
 - **`DayResult` (scorer → UI)**, `src/scoring/types.ts`:
   - The fields from `docs/01` §1.5: `date`, `verdict`, `score`, `bestWindow`, `reasons`, `uvMax`, `uvAdvice`, `waveFtMax`, `waterTempF`, `confidence` and `hours: HourResult[]`.
   - Plus `dailyAverage`, the "also expose the daily average" output from §1.4.
+  - Plus optional `insufficientData: true` (wave 2, `beach-conditions-analyst`): the beach window has fewer than 3 forecast hours, for example a forecast day cut off at the horizon. The day then has `verdict: "no-go"`, score 0, `bestWindow: null` and the single reason "Not enough forecast hours", but it means **missing data, not bad weather**. The field is omitted otherwise. Consumers must check it before rendering the verdict; `src/ui/day-view.ts` does (badge `data-verdict="insufficient"`). Scoring rules: `docs/01` (owner `beach-conditions-analyst`).
   - Invariants: score is an integer 0–100 and never NaN; `no-go` ⇔ score 0; 1–3 reasons; date is `YYYY-MM-DD` in `America/New_York`.
   - Checked on 2026-12-01 against the real scorer with the Open-Meteo fixtures (with and without marine data) using `knowledge/software-architect/examples/contracts.ts`.
 - **`DayIn` / `HourIn` (API client → scorer).**
@@ -83,9 +83,9 @@ Gap: no automated check for external hosts in `src/`. CSP blocks them at runtime
   - Units are in the names (`feelsF`, `windMph`, `waveFt`, `sstF`). Sea-surface temperature is converted °C → °F in the client.
   - Marine fields are optional (missing beyond the 8-day marine horizon or on error), and the weights re-normalise.
 - **Console HTTP API.**
-  - JSON with `{ error, detail? }` on failure.
-  - Chat streams SSE events: `text`, `tool`, `proposal`, `notice`, `error`, `done`.
-  - Proposal shape: `publicProposal()` in `netlify/lib/proposals.ts`.
+  - JSON with `{ error, detail? }` on failure. Approve can also return 401 `{ "error": "reauth_required", "maxAgeSec": 900 }` (sign-in older than 15 minutes, `docs/04` §4.5); the client must ask the user to sign in again, then retry.
+  - Chat streams SSE events: `text`, `tool`, `proposal`, `discard`, `notice`, `continue`, `error`, `done`. Meanings and order: `docs/04` §4.2 "As built".
+  - Proposal shape: `publicProposal()` in `netlify/lib/proposals.ts`. Statuses: `pending`, `approving`, `committed`, `rejected`, `stale`, `expired`.
 
 ## 3.4 Weather data path (option A, built)
 
@@ -110,7 +110,7 @@ From Netlify docs ([configuration](https://docs.netlify.com/build/functions/conf
 | Signature | `export default async (req: Request, context: Context) => Response` + `export const config: Config = { path, method }` | All functions. With `config.path`, only the custom path works |
 | Region / memory | `cmh` (US East); 1024 MB (fixed on Free, D4) | defaults |
 | **Synchronous limit** | **60 s** | proposals, approve, reject, agents |
-| **Streaming** | **60 s**, 20 MB | chat: self-imposed 50 s for the turn, ≤ 4 tool rounds (ADR 0003) |
+| **Streaming** | **60 s**, 20 MB | chat: self-imposed 50 s for the turn (Claude rounds and tool GitHub calls share one abort signal; 8 s per GitHub request), ≤ 4 tool rounds, `continue` event on timeout (ADR 0003) |
 | **Background** | 15 min, 202, 256 KB payload, retries | **not used yet** (ADR 0003) |
 | Scheduled | 30 s | not used |
 | `context.waitUntil()` | work after responding | audit writes on approve and reject |
@@ -124,7 +124,7 @@ From Netlify docs ([configuration](https://docs.netlify.com/build/functions/conf
     - `connect-src 'self' https://api.open-meteo.com https://marine-api.open-meteo.com <Supabase origin>`;
     - the Supabase origin is taken from `SUPABASE_URL` and must be https on Netlify (D7).
   - Adding any browser-contacted host means changing `postbuild.mjs` deliberately and recording it here.
-- **Functions:** Netlify does not apply custom headers to function responses ([docs](https://docs.netlify.com/manage/routing/headers/)). Every function response goes through `netlify/lib/http.ts` `SECURITY_HEADERS`: `cache-control: no-store`, CSP `default-src 'none'; frame-ancestors 'none'`, `nosniff`, `referrer-policy: no-referrer`, `X-Frame-Options: DENY`.
+- **Functions:** Netlify does not apply custom headers to function responses ([docs](https://docs.netlify.com/manage/routing/headers/)). Every function response goes through `netlify/lib/http.ts` `SECURITY_HEADERS`: `cache-control: no-store`, CSP `default-src 'none'; frame-ancestors 'none'`, `nosniff`, `referrer-policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin`.
 
 ### Environment variables ([docs](https://docs.netlify.com/build/functions/environment-variables))
 - A changed value needs a new deploy.
@@ -145,7 +145,7 @@ From Netlify docs ([configuration](https://docs.netlify.com/build/functions/conf
 
 ### Netlify Blobs ([docs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/))
 - The default is eventual consistency (≤ 60 s). Every store here is opened with `consistency: "strong"` through `netlify/lib/store.ts`.
-- **Stores** ([ADR 0004](adr/0004-blobs-state-layout.md)): `ratelimit` (quota and spend counters), `proposals` (`p_{uuid}`) and `audit` (append-only).
+- **Stores** ([ADR 0004](adr/0004-blobs-state-layout.md)): `ratelimit` (per-user chat and token counters, site-wide spend and proposal counters), `proposals` (`p_{uuid}`, with `approvingAt` for stuck-approve recovery) and `audit` (append-only).
 - **No `sessions` or `jobs` store.** Supabase owns sign-in, chat history is client-side, and jobs are not built.
 - Users are referenced by Supabase `sub` only. No email, IP, token or secret goes in Blobs.
 - Status changes are compare-and-set: ETag `onlyIfMatch`, create with `onlyIfNew`. Approve is single-use (`pending → approving` before any GitHub write).
@@ -157,8 +157,9 @@ From Netlify docs ([configuration](https://docs.netlify.com/build/functions/conf
   2. `/api/agents/chat`: **20 per 60 s**, `aggregateBy: ["ip", "domain"]`.
 - **In code** (`netlify/lib/cost.ts`, Blobs counters, UTC days):
   - 200 chats per user per day;
-  - 20 proposals per day;
-  - a daily USD budget from `AGENT_DAILY_BUDGET_USD`.
+  - 5,000,000 tokens per user per day (checked before each turn);
+  - 20 proposals per day (site-wide);
+  - a site-wide daily USD budget from `AGENT_DAILY_BUDGET_USD`. Spend includes every server-side fallback attempt (`usage.iterations`) and an estimate for rounds aborted mid-stream.
 - **Sign-in:** brute-force protection is Supabase Auth's own rate limiting.
 
 ## 3.6 Build and deploy flow
@@ -193,7 +194,7 @@ Runtime dependencies (all pinned exactly; lockfile committed):
 
 Dev dependencies:
 - `vite`, `vitest`, `typescript`, `@playwright/test`, `@axe-core/playwright`, `@netlify/functions` (types) and `@types/node` are pinned.
-- `smol-toml` is `^1.9.1` and is used only by `scripts/local-demo.mjs`. It should be pinned (see the architect's report).
+- `smol-toml` (1.9.1, pinned in wave 2) is used only by `scripts/local-demo.mjs`.
 
 ## 3.8 Decision records
 
@@ -203,6 +204,7 @@ Dev dependencies:
 | [0002](adr/0002-supabase-auth-for-console.md) | Supabase Auth for the Agent Console | Accepted (D7) |
 | [0003](adr/0003-bounded-streaming-chat-no-background-jobs.md) | Console chat is one bounded streaming call; background jobs deferred | Accepted (technical) |
 | [0004](adr/0004-blobs-state-layout.md) | Server state in Blobs: three stores, strong consistency, compare-and-set | Accepted (technical) |
+| [0005](adr/0005-console-write-scope-excludes-scoring-and-tests.md) | Console agents may not write scoring or test files | **Proposed — awaiting project lead** (enforced in code meanwhile) |
 
 ## Sources
 

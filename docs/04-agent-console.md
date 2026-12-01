@@ -325,7 +325,7 @@ Limits: **60 s** for synchronous and streaming functions, **15 min** for backgro
 
 | Job | Pattern |
 |---|---|
-| Normal chat turn (seconds) | **Streaming function**. Text streams to the UI; keep `effort: "low"`; cap tool loop at ~4 rounds; abort the Claude request at ~50 s with an `AbortController`, save partial state, tell the user "continuing…" and let the client auto-send a continuation |
+| Normal chat turn (seconds) | **Streaming function** (built). Text streams to the UI; `effort: "low"`; tool loop capped at 4 rounds; one `AbortController` stops the Claude rounds and the tools' GitHub calls at 50 s, the spend of the cut-off round is estimated and recorded, and the server sends a `continue` event. No partial state is saved server-side (ADR 0003): the user sends a follow-up to continue |
 | Code proposal / multi-file read (minutes) | **Background job**: `POST /api/jobs/start` (sync fn) validates input, writes `jobs/{id} = {status:"queued", input}` to Blobs, then calls the background function `POST /api/jobs/run` with just `{ jobId }` (well under 256 KB) using an internal shared secret header. The background fn runs the full tool loop (≤ ~13 min self-imposed budget), appends progress events to `jobs/{id}` and finally stores the result / `proposalId` |
 | Client during a job | Poll `GET /api/jobs/{id}` every 2–3 s (or stream a short-lived SSE that re-reads Blobs for ≤ 55 s and reconnects). Show progress events ("Reading src/scoring/score.ts…") |
 | Failure / timeout | Background fns are retried after 1 and 2 min on error: make the job **idempotent** (check status at start; skip if `done`), and record `attempt` |
@@ -339,7 +339,7 @@ Claude-side settings for long jobs: stream the request (`client.messages.stream`
 ## 4.7 Cost controls
 
 - Per-agent default model and effort; Haiku 5.5 for "explain" agents, Opus 5.5 for code proposals.
-- Track `usage.input_tokens`, `output_tokens`, `cache_read_input_tokens` per request in Blobs; compute USD from a price table; refuse new requests when `AGENT_DAILY_BUDGET_USD` is hit.
+- Built (`netlify/lib/cost.ts`): price each round from `usage` (input, output, cache writes at 1.25×, cache reads at 0.1×), summing `usage.iterations` per model when a server-side fallback ran; estimate rounds that were aborted mid-stream; add the result to a site-wide daily USD counter and a per-user daily token counter in Blobs; refuse new turns when `AGENT_DAILY_BUDGET_USD` is spent or the user has used 5,000,000 tokens today (UTC days). Details in §4.2 "As built".
 - Prompt caching on system prompts; trim chat history beyond N turns (summarise).
 
 ## Sources

@@ -23,11 +23,12 @@ export const COPY = {
   "button.dismiss": "Not now",
   "install.heading": "Get Beach Day on your home screen",
   "install.ios": "To install, tap Share, then Add to Home Screen.",
-  "install.prompt": "Install Beach Day to open it from your home screen, even offline.",
-  // Android hint (moved from src/pwa.ts). Same words as install.prompt on purpose; keep both until pwa.ts stops using one.
+  // Android hint, shown with the Install app button once the browser offers install.
   "install.android": "Install Beach Day to open it from your home screen, even offline.",
   // A day with fewer than 3 forecast hours in the beach window. Never show "Not a beach day" for this.
   "day.insufficientData": "Not enough forecast data for this day",
+  // Small lead-in before the reasons list on good and great days, so a weak-factor reason (for example UV or wind) isn't read as why the verdict is what it is.
+  "day.thingsToKnow": "Things to know",
   "update.available": "A new version of Beach Day is ready.",
   "update.reload": "Reload",
   "footer.attribution": "Weather data by Open-Meteo.com",
@@ -44,6 +45,7 @@ export const COPY = {
   "console.signin.failed": "That email and password didn't match. Check them and try again.",
   "console.signin.googleFailed": "Google sign-in didn't start. Try again, or sign in with your email and password.",
   "console.signin.expired": "Your sign-in has expired. Sign in again.",
+  "console.notAdmin.heading": "Admin access needed",
   "console.notAdmin": "You're signed in, but this account can't use the console. Ask the project lead to give it the super_admin role, then sign in again.",
   "console.notConfigured": "Sign-in isn't set up yet. Add SUPABASE_URL and SUPABASE_ANON_KEY in Netlify, then redeploy.",
   "console.signout": "Sign out",
@@ -64,6 +66,8 @@ export const COPY = {
   // Server stopped the turn at about 50 s and sent a `continue` event.
   "console.chat.continue": "The agent ran out of time for this reply. Send “continue” to let it carry on.",
   // Server sent `discard` after a mid-stream refusal; a fallback answer follows. Remove the withdrawn text from the transcript.
+  // Button under the `continue` note. One tap sends "continue"; never automatic.
+  "console.chat.continueButton": "Continue",
   "console.chat.discarded": "That reply was withdrawn. The agent's answer follows.",
 
   // Agent Console: proposals, Approve (D3: commits straight to main and redeploys the live app) and Reject
@@ -71,6 +75,8 @@ export const COPY = {
   "console.proposal.files": "{n} files changed",
   "console.proposal.file": "1 file changed",
   "console.proposal.loadFailed": "That proposal couldn't load. Try again.",
+  // Button shown when re-checking a proposal's status after a lost connection fails too.
+  "console.proposal.reload": "Reload proposal",
   "console.approve.button": "Approve…",
   "console.reject.button": "Reject",
   "console.approve.title": "Commit “{title}” to main?",

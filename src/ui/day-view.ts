@@ -75,6 +75,10 @@ export function renderToday(section: HTMLElement, r: DayResult, beachName: strin
   const none = r.insufficientData === true;
   const head = el("div", { className: "today-head" }, verdictBadge(r.verdict, none), ...(none ? [] : [score]));
   const reasons = el("ul", { className: "reasons" }, ...(none ? [] : r.reasons.map((x) => el("li", { text: x }))));
+  // Lead-in only on good and great days. A <p> keeps the heading order valid (h1 > h2 only).
+  const lead = !none && (r.verdict === "good" || r.verdict === "great") ? el("p", { className: "reasons-lead small muted", text: t("day.thingsToKnow") }) : null;
+  if (lead) lead.id = "reasons-lead";
+  if (lead) reasons.setAttribute("aria-labelledby", "reasons-lead");
   const hot = r.hours.length ? Math.round(Math.max(...r.hours.map((h) => h.feelsF))) : null;
   const facts = el("dl", { className: "facts" },
     fact("Waves", r.waveFtMax === null ? "No wave data" : `Up to ${r.waveFtMax} ft`),
@@ -84,6 +88,7 @@ export function renderToday(section: HTMLElement, r: DayResult, beachName: strin
   const card = el("div", { className: "card" },
     head,
     ...(none ? [] : [el("p", { className: "best", text: windowText(r) })]),
+    ...(lead ? [lead] : []),
     reasons,
     el("p", { className: "small", text: r.uvAdvice }),
     facts,

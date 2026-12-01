@@ -153,6 +153,7 @@ let signoutOnly: HTMLButtonElement | null = null;
 /** Signed in but not a super_admin: a visible alert with one Sign out button (created once, removed after sign-out). */
 function showNotAdmin(): void {
   signin.hidden = true; app.hidden = true;
+  $("not-admin-title").textContent = t("console.notAdmin.heading");
   $("not-admin-text").textContent = t("console.notAdmin");
   if (!signoutOnly) {
     const b = el("button", t("console.signout"), "button secondary");
@@ -279,6 +280,7 @@ $("chat-form").addEventListener("submit", (e) => {
   box.value = "";
   void sendMessage(text);
 });
+$("chat-continue").textContent = t("console.chat.continueButton");
 $("chat-continue").addEventListener("click", () => void sendMessage("continue"));
 
 // ---------- proposals ----------
@@ -318,6 +320,7 @@ function showCommitted(p: ProposalView): void {
 /** Real status of a proposal: pending, approving, committed (with SHA), stale, rejected. */
 function showStatus(p: ProposalView): void {
   const st = $("review-status");
+  $("review-reload").hidden = true;
   if (p.status === "committed" && p.commitSha) showCommitted(p);
   else if (p.status === "stale") st.textContent = t("console.approve.stale", { files: p.staleFiles?.join(", ") || "main" });
   else if (p.status === "approving") st.textContent = t("console.approve.inProgress");
@@ -399,10 +402,30 @@ $("confirm-yes").addEventListener("click", async () => {
   } catch {
     // Lost the connection: the commit may have happened. Say so, then read the real status before allowing a retry.
     st.textContent = t("console.approve.unknown");
-    const fresh = await fetchProposal(p.id);
-    if (fresh) { currentProposal = fresh; if (fresh.status === "pending") { showStatus(fresh); st.textContent = t("console.approve.failed"); } else showStatus(fresh); }
+    await reloadProposal(p.id);
   } finally { yes.disabled = false; }
 });
+/** Re-read the proposal after a lost connection. If that fails too, offer "Reload proposal" instead of leaving the buttons disabled. */
+async function reloadProposal(id: string): Promise<void> {
+  const st = $("review-status");
+  const reload = button("review-reload");
+  reload.disabled = true;
+  const fresh = await fetchProposal(id);
+  reload.disabled = false;
+  if (fresh) {
+    currentProposal = fresh;
+    showStatus(fresh);   // hides the Reload button
+    if (fresh.status === "pending") st.textContent = t("console.approve.failed");
+  } else if (!signin.hidden) {
+    reload.hidden = true;   // session expired: the sign-in form is showing
+  } else {
+    st.textContent = t("console.approve.unknown");
+    reload.hidden = false;
+    if (dialog("review").open) reload.focus();
+  }
+}
+$("review-reload").textContent = t("console.proposal.reload");
+$("review-reload").addEventListener("click", () => { if (currentProposal) void reloadProposal(currentProposal.id); });
 $("reject").addEventListener("click", async () => {
   const p = currentProposal; if (!p) return;
   let res: Response;
