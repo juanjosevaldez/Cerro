@@ -391,6 +391,10 @@ $("confirm-yes").addEventListener("click", async () => {
       showSignin(t("console.approve.reauth"));
     } else if (res.status === 401) {
       expireSession();
+    } else if (res.status === 502 && body.error === "commit_unknown") {
+      // The GitHub commit may have landed: same as a lost connection. Read the real status; never allow a blind retry.
+      st.textContent = t("console.approve.unknown");
+      await reloadProposal(p.id);
     } else if (res.status === 409 && body.error === "already_handled") {
       st.textContent = t("console.approve.inProgress");
     } else if (body.proposal?.status === "stale") {

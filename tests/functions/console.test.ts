@@ -28,11 +28,11 @@ const call = (fn: string, path: string, init: RequestInit & { token?: string; pa
   if (init.token) headers.set("authorization", `Bearer ${init.token}`);
   if (init.method === "POST" && !headers.has("origin")) headers.set("origin", ORIGIN);
   const pending: Promise<unknown>[] = [];
-  return fns[fn].default(new Request(`${ORIGIN}${path}`, { ...init, headers }), { ip: "203.0.113.7", requestId: "r1", params: init.params ?? {}, waitUntil: (p: Promise<unknown>) => pending.push(p) });
+  return fns[fn]!.default(new Request(`${ORIGIN}${path}`, { ...init, headers }), { ip: "203.0.113.7", requestId: "r1", params: init.params ?? {}, waitUntil: (p: Promise<unknown>) => pending.push(p) });
 };
 async function sse(res: Response) {
   const text = await res.text();
-  return text.split("\n\n").filter(Boolean).map((raw) => ({ event: /^event: (.*)$/m.exec(raw)![1], data: JSON.parse(/^data: (.*)$/m.exec(raw)![1]) }));
+  return text.split("\n\n").filter(Boolean).map((raw) => ({ event: /^event: (.*)$/m.exec(raw)![1]!, data: JSON.parse(/^data: (.*)$/m.exec(raw)![1]!) }));
 }
 const chat = (agent: string, content: string, token = admin) =>
   call("agents-chat", "/api/agents/chat", { method: "POST", token, body: JSON.stringify({ agent, messages: [{ role: "user", content }] }) });
@@ -87,7 +87,7 @@ describe("chat", () => {
     expect((await chat("no-such-agent", "hi")).status).toBe(404);
   });
   it("streams the agent's answer with its own model and prompt", async () => {
-    for (const [agent, model] of [["qa-engineer", "claude-sonnet-5-5"], ["open-meteo-integration", "claude-haiku-5-5"], ["security-engineer", "claude-opus-5-5"]]) {
+    for (const [agent, model] of [["qa-engineer", "claude-sonnet-5-5"], ["open-meteo-integration", "claude-haiku-5-5"], ["security-engineer", "claude-opus-5-5"]] as [string, string][]) {
       const before = mocks.anthropicRequests.length;
       const r = await chat(agent, "Hi, who are you?");
       expect(r.headers.get("content-type")).toContain("text/event-stream");

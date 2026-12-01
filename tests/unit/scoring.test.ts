@@ -120,6 +120,10 @@ describe("insufficient data", () => {
     expect(r.insufficientData).toBe(true);
     expect(r.verdict).toBe("no-go"); expect(r.bestWindow).toBeNull(); expect(r.score).toBe(0);
     expect(r.reasons).toEqual(["Not enough forecast hours"]);
+    expect(r).toMatchObject({ insufficientData: true, verdict: "no-go", score: 0, bestWindow: null, reasons: ["Not enough forecast hours"] });
+  });
+  it("normal days do not carry the key at all", () => {
+    expect("insufficientData" in scoreDay(day("2026-07-04"), beach, 0)).toBe(false);
   });
   it("no hours at all is also flagged", () => {
     const r = scoreDay(day("2026-07-04", () => ({}), 0), beach, 0);

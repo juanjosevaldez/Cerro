@@ -49,7 +49,7 @@ describe("URLs", () => {
     const f = new URL(forecastUrl(beaches));
     expect(f.origin + f.pathname).toBe("https://api.open-meteo.com/v1/forecast");
     expect(f.searchParams.get("latitude")!.split(",")).toHaveLength(12);
-    expect(f.searchParams.get("latitude")!.split(",")[0]).toBe(String(beaches[0].lat));
+    expect(f.searchParams.get("latitude")!.split(",")[0]).toBe(String(beaches[0]!.lat));
     expect(f.searchParams.get("timezone")).toBe("America/New_York");
     expect(f.searchParams.get("wind_speed_unit")).toBe("mph");
     expect(f.searchParams.get("precipitation_unit")).toBe("inch");
@@ -75,20 +75,20 @@ describe("parsing real responses", () => {
     expect(() => asList(fx("error-forecast-days.json"))).toThrow(/Forecast days is invalid/);
   });
   it("joins weather and marine by local time; SST °C is converted to °F", () => {
-    const days = toDays(weather[0], marine[0]);
+    const days = toDays(weather[0]!, marine[0]!);
     expect(days.map((d) => d.date)).toEqual(["2026-12-01", "2026-12-02"]);
-    expect(days[0].hours).toHaveLength(24);
-    const noon = days[0].hours.find((h) => h.time.endsWith("T12:00"))!;
+    expect(days[0]!.hours).toHaveLength(24);
+    const noon = days[0]!.hours.find((h) => h.time.endsWith("T12:00"))!;
     expect(noon.waveFt).toBeCloseTo(0.787, 3);
     expect(noon.sstF!).toBeGreaterThan(70); expect(noon.sstF!).toBeLessThan(90);   // °F, not °C
     expect(noon.sstF).toBe(78.3);
-    expect(days[1].hours[0].waveFt).toBeUndefined();                              // beyond the recorded marine day
-    expect(days[0].sunrise).toBe("2026-12-01T06:50");
+    expect(days[1]!.hours[0]!.waveFt).toBeUndefined();                              // beyond the recorded marine day
+    expect(days[0]!.sunrise).toBe("2026-12-01T06:50");
   });
   it("the real South Beach day scores as the analyst's current model gives it (good, 80, 9 am–12 pm)", () => {
-    const r = scoreDay(toDays(weather[0], marine[0])[0], beaches[0], 0);
+    const r = scoreDay(toDays(weather[0]!, marine[0]!)[0]!, beaches[0]!, 0);
     expect(r.verdict).toBe("good"); expect(r.score).toBe(80);
-    expect(r.reasons).toEqual(["Mostly cloudy"]);
+    expect(r.reasons).toEqual(["Mostly cloudy, less sun"]);
     expect(r.bestWindow).toEqual({ start: "09:00", end: "12:00" });
     expect(r.uvAdvice).toMatch(/^UV 4 – protection needed/);
   });
@@ -96,19 +96,19 @@ describe("parsing real responses", () => {
     const f = structuredClone(marineOne);
     f.hourly_units!.sea_surface_temperature = "°F";
     f.hourly!.sea_surface_temperature = f.hourly!.sea_surface_temperature!.map(() => 78.3);
-    expect(toDays(weather[0], f)[0].hours[12].sstF).toBe(78.3);
+    expect(toDays(weather[0]!, f)[0]!.hours[12]!.sstF).toBe(78.3);
     const u = structuredClone(marineOne);
     delete u.hourly_units!.sea_surface_temperature;
-    expect(toDays(weather[0], u)[0].hours[12].sstF).toBeUndefined();
+    expect(toDays(weather[0]!, u)[0]!.hours[12]!.sstF).toBeUndefined();
   });
   it("groups hours by the local date string, whatever the device zone", () => {
     const prev = process.env.TZ;
     try {
       process.env.TZ = "Asia/Tokyo";
-      const days = toDays(weather[0], marine[0]);
+      const days = toDays(weather[0]!, marine[0]!);
       expect(days.map((d) => d.date)).toEqual(["2026-12-01", "2026-12-02"]);
-      expect(days[0].hours[0].time).toBe("2026-12-01T00:00");
-      expect(days[0].hours).toHaveLength(24);
+      expect(days[0]!.hours[0]!.time).toBe("2026-12-01T00:00");
+      expect(days[0]!.hours).toHaveLength(24);
     } finally {
       if (prev === undefined) delete process.env.TZ; else process.env.TZ = prev;
     }
@@ -128,33 +128,33 @@ describe("parsing real responses", () => {
     expect(() => checkWeather([loc], 1)).not.toThrow();
     const days = toDays(loc, undefined);
     expect(days.map((d) => d.date)).toEqual(["2026-03-08"]);
-    expect(days[0].hours).toHaveLength(23);
+    expect(days[0]!.hours).toHaveLength(23);
   });
 });
 
 describe("response validation", () => {
   it("wind unit 'mp/h' and 'mph' are accepted; 'km/h' is rejected", () => {
-    const a = structuredClone(weatherTwo[0]);
+    const a = structuredClone(weatherTwo[0]!);
     a.hourly_units!.wind_speed_10m = "mph";
     expect(() => checkWeather([a], 1)).not.toThrow();
     a.hourly_units!.wind_speed_10m = "km/h";
     expect(() => checkWeather([a], 1)).toThrow(/wind_speed_10m/);
   });
   it("an array shorter than hourly.time is an error, not zeros", () => {
-    const a = structuredClone(weatherTwo[0]);
+    const a = structuredClone(weatherTwo[0]!);
     a.hourly!.temperature_2m = a.hourly!.temperature_2m!.slice(0, 40);
     expect(() => checkWeather([a], 1)).toThrow(/temperature_2m/);
   });
   it("a Celsius temperature answer is rejected", () => {
-    const a = structuredClone(weatherTwo[0]);
+    const a = structuredClone(weatherTwo[0]!);
     a.hourly_units!.temperature_2m = "°C";
     expect(() => checkWeather([a], 1)).toThrow(/temperature_2m/);
   });
   it("the wrong number of locations is rejected", () => {
-    expect(() => checkWeather([weatherTwo[0]], 12)).toThrow(/expected 12 locations, got 1/);
+    expect(() => checkWeather([weatherTwo[0]!], 12)).toThrow(/expected 12 locations, got 1/);
   });
   it("a location_id that does not match the position is rejected", () => {
-    const swapped = [structuredClone(weatherTwo[1]), structuredClone(weatherTwo[0])];
+    const swapped = [structuredClone(weatherTwo[1]!), structuredClone(weatherTwo[0]!)];
     expect(() => checkWeather(swapped, 2)).toThrow(/location_id 1 at position 0/);
   });
   it("marine wave height must be in feet", () => {
@@ -304,11 +304,11 @@ describe("loadForecast: retry and errors", () => {
     const r = await loadForecast(beaches, { fetchImpl: f.fetchImpl, storage: memory(), now: 0, sleep: noWait });
     expect(r.bundle.marine).toBeNull();
     const days = toDays(r.bundle.weather[0]!, undefined);
-    expect(days[0].hours).toHaveLength(24);
-    expect(days[0].hours[0].waveFt).toBeUndefined();
+    expect(days[0]!.hours).toHaveLength(24);
+    expect(days[0]!.hours[0]!.waveFt).toBeUndefined();
   });
   it("a weather body with the wrong number of locations fails the load", async () => {
-    const f = fakeFetch(() => ok([weatherTwo[0]]));
+    const f = fakeFetch(() => ok([weatherTwo[0]!]));
     await expect(loadForecast(beaches, { fetchImpl: f.fetchImpl, storage: memory(), now: 0, sleep: noWait })).rejects.toThrow(/expected 12 locations/);
   });
 });
