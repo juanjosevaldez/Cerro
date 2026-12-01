@@ -11,7 +11,7 @@ Package `@netlify/blobs`. Use `getStore({ name, consistency: "strong" })` (site-
 ## Stores and keys (ADR 0004; `netlify/lib/store.ts`, closed type `StoreName = "ratelimit" | "proposals" | "audit"`)
 | Store | Key | Value |
 |---|---|---|
-| `ratelimit` | `chats/{sub}/{day}`, `tokens/{sub}/{day}`, `spend-microusd/{day}`, `proposals/{day}` (UTC `yyyy-mm-dd`) | integer counters (`increment()` retries up to 5 times) |
+| `ratelimit` | `chats/{sub}/{day}`, `tokens/{sub}/{day}`, `spend-microusd/{day}`, `proposals/{day}` (UTC `yyyy-mm-dd`) | integer counters. Quota counters use the shared `increment()` (5 retries). Spend counters use a separate retrying increment (8 retries, 20–100 ms jitter; logs numbers only, and only on failure) |
 | `proposals` | `p_{uuid}` | `{ agent, title, summary, files[] (before/after), baseCommitSha, status, createdAt, createdBy, approvingAt }`; `createdBy` = Supabase `sub` |
 | `audit` | `{ISO timestamp}-{8hex}` | `{ event, id, agent?, by, sha? }`; `by` = Supabase `sub` only, **no email** |
 | `sessions` | not used (ADR 0003/0004) | Supabase owns sign-in; chat history is client-side |

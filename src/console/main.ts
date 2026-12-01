@@ -427,8 +427,8 @@ $("confirm-yes").addEventListener("click", async () => {
     await reloadProposal(p.id);
   } finally { yes.disabled = false; }
 });
-/** Server error codes that mean GitHub was not changed (commit_failed: the server reset the claim). */
-const NOTHING_HAPPENED = new Set(["commit_failed"]);
+/** Server error codes that mean GitHub was not changed: commit_failed (claim reset) and unavailable (503, config or auth, before any GitHub call). */
+const NOTHING_HAPPENED = new Set(["commit_failed", "unavailable"]);
 /** Re-read the proposal. If that fails too, offer "Reload proposal" instead of leaving the buttons disabled. */
 async function reloadProposal(id: string, unreachableText = t("console.approve.unknown"), pendingText = t("console.approve.failed")): Promise<void> {
   const st = $("review-status");
