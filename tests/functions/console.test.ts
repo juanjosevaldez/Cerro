@@ -293,3 +293,91 @@ describe("build-agents fails loudly", () => {
     expect(buildAgents({ root: await tmpRepo(head("model: fable\n")) }).cards[0].model).toBe("claude-fable-5-2");
   });
 });
+
+describe("stuck approve recovery (ADR 0004)", () => {
+  async function propose(): Promise<any> {
+    const ev = await sse(await chat("ux-designer-apple-hig", "Please propose a docs change"));
+    return ev.find((e) => e.event === "proposal")!.data;
+  }
+  async function makeStuck(id: string, ageMs: number) {
+    const { getProposal, updateProposal } = await import("../../netlify/lib/proposals.ts");
+    const found = (await getProposal(id))!;
+    await updateProposal({ ...found.data, status: "approving", approvingAt: Date.now() - ageMs }, found.etag);
+    return found.data;
+  }
+  const approve = (id: string) => call("proposal-approve", `/api/proposals/${id}/approve`, { method: "POST", token: admin, params: { id } });
+
+  it("an approve in progress (< 2 min) is not retried", async () => {
+    const p = await propose();
+    await makeStuck(p.id, 30_000);
+    const head = mocks.gh.head;
+    const r = await approve(p.id);
+    expect(r.status).toBe(409);
+    expect(mocks.gh.head).toBe(head);
+  });
+  it("stuck after the commit landed -> marked committed, no second commit", async () => {
+    const p = await propose();
+    const stored = await makeStuck(p.id, 3 * 60_000);
+    // Simulate the function dying right after the ref update.
+    const { commitFiles } = await import("../../netlify/lib/github.ts");
+    const { commitMessage } = await import("../../netlify/lib/proposals.ts");
+    const landed = await commitFiles({ baseCommitSha: stored.baseCommitSha, message: commitMessage(stored),
+      files: stored.files.map((f: any) => ({ path: f.path, content: f.content, before: f.before })) });
+    expect(landed.status).toBe("committed");
+    const head = mocks.gh.head;
+    const r = await approve(p.id);
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body.proposal.status).toBe("committed");
+    expect(body.proposal.commitSha).toBe(head);
+    expect(mocks.gh.head).toBe(head);                                             // nothing new written
+  });
+  it("stuck before the commit landed -> back to pending and committed once", async () => {
+    const p = await propose();
+    await makeStuck(p.id, 3 * 60_000);
+    const head = mocks.gh.head;
+    const r = await approve(p.id);
+    expect(r.status).toBe(200);
+    const state = await (await fetch(`${mocks.url}/__mock/github/state`)).json();
+    expect(state.parents).toEqual([head]);                                       // exactly one new commit
+    expect(state.message).toContain(`Proposal: ${p.id}`);
+  });
+});
+
+describe("bounded turns and spend (ADR 0003)", () => {
+  it("GitHub calls in tools honour the chat abort signal and have their own timeout", async () => {
+    const { runTool } = await import("../../netlify/lib/agent-tools.ts");
+    const { GITHUB_TIMEOUT_MS } = await import("../../netlify/lib/github.ts");
+    expect(GITHUB_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
+    const ac = new AbortController(); ac.abort();
+    const t0 = Date.now();
+    const out = await runTool("read_file", { path: "docs/decisions.md" }, { agent: "qa-engineer", userId: "u", signal: ac.signal });
+    expect(out.is_error).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+  });
+  it("an aborted round is charged from partial usage or a conservative estimate", async () => {
+    const { abortedRoundUsage } = await import("../../netlify/lib/chat.ts");
+    const partial = abortedRoundUsage({ input_tokens: 30_000, output_tokens: 1 }, [], 3_000);
+    expect(partial).toMatchObject({ input_tokens: 30_000, output_tokens: 3_000 });   // 1,000 text + 2,000 thinking
+    const none = abortedRoundUsage(undefined, [{ role: "user", content: "x".repeat(3_000) }], 0);
+    expect(none.input_tokens).toBeGreaterThan(25_000);
+    expect(none.output_tokens).toBe(2_000);
+  });
+});
+
+describe("console write scope (allow-list option a)", () => {
+  it("proposals under tests/ or src/scoring/, or test files, are denied", async () => {
+    const { validateProposalInput } = await import("../../netlify/lib/proposals.ts");
+    for (const path of ["tests/unit/x.test.ts", "src/scoring/score.ts", "src/ui/x.test.ts", "src/ui/x.spec.ts", "src/__tests__/a.ts"]) {
+      const v = validateProposalInput({ title: "t", summary: "", files: [{ path, action: "update", content: "x" }] });
+      expect(v.ok, path).toBe(false);
+    }
+    expect(validateProposalInput({ title: "t", summary: "", files: [{ path: "docs/README.md", action: "update", content: "x" }] }).ok).toBe(true);
+  });
+  it("the agents are told the same scope", async () => {
+    const { TOOLS } = await import("../../netlify/lib/agent-tools.ts");
+    const desc = TOOLS.find((t) => t.name === "propose_change")!.description!;
+    expect(desc).toContain("not src/scoring/ or test files");
+    expect(desc).not.toMatch(/tests\/ and/);
+  });
+});

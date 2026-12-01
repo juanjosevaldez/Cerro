@@ -223,6 +223,8 @@ Path validation before matching: reject absolute paths, `..` segments, backslash
 
 ## 4.6 Long agent jobs within Netlify's limits
 
+> **Not built in v1:** the background jobs path below (`/api/jobs/*`, the `jobs` store, `JOB_RUNNER_SECRET`) does not exist. Chat is one bounded streaming call; see [ADR 0003](adr/0003-bounded-streaming-chat-no-background-jobs.md).
+
 Limits: **60 s** for synchronous and streaming functions, **15 min** for background functions, background request payload **256 KB**, background return value discarded ([Netlify](https://docs.netlify.com/build/functions/configuration)).
 
 | Job | Pattern |

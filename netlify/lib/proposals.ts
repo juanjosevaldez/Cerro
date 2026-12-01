@@ -8,10 +8,14 @@ export type Proposal = {
   id: string; agent: string; title: string; summary: string; files: ProposalFile[];
   baseCommitSha: string; status: "pending" | "approving" | "committed" | "rejected" | "stale" | "expired";
   createdAt: number; createdBy: string; commitSha?: string; commitUrl?: string; staleFiles?: string[];
+  /** When the current approve attempt started (ms). An `approving` proposal older than APPROVING_STUCK_MS is re-checked. */
+  approvingAt?: number;
 };
 export type ProposalInput = { title: unknown; summary: unknown; files: unknown };
 
 export const PROPOSAL_TTL_MS = 24 * 60 * 60 * 1000;
+/** An approve can run at most 60 s (Netlify), so `approving` older than 2 minutes means that function died. */
+export const APPROVING_STUCK_MS = 2 * 60 * 1000;
 export const ID_RE = /^p_[0-9a-f-]{36}$/;
 export const newProposalId = () => `p_${randomUUID()}`;
 

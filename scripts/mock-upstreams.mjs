@@ -204,7 +204,7 @@ export async function startMocks(port = 54321) {
       if (req.headers.authorization !== `Bearer ${MOCK_GITHUB_TOKEN}`) return send(res, 401, { message: "Bad credentials" });
       const u = m[2];
       if (req.method === "GET" && /^\/git\/ref\/heads\/[^/]+$/.test(u)) return send(res, 200, { ref: `refs/${u.slice(9)}`, object: { sha: gh.head, type: "commit" } });
-      if (req.method === "GET" && u.startsWith("/git/commits/")) { const sha = u.split("/").pop(); const c = gh.commits.get(sha); return c ? send(res, 200, { sha, tree: { sha: c.tree }, parents: c.parents.map((s) => ({ sha: s })) }) : send(res, 404, { message: "Not Found" }); }
+      if (req.method === "GET" && u.startsWith("/git/commits/")) { const sha = u.split("/").pop(); const c = gh.commits.get(sha); return c ? send(res, 200, { sha, message: c.message, html_url: `https://github.com/${m[1]}/commit/${sha}`, tree: { sha: c.tree }, parents: c.parents.map((s) => ({ sha: s })) }) : send(res, 404, { message: "Not Found" }); }
       if (req.method === "GET" && u.startsWith("/git/trees/")) { const t = gh.trees.get(u.split("/").pop()); return t ? send(res, 200, { tree: [...t.keys()].map((path) => ({ path, type: "blob" })), truncated: false }) : send(res, 404, { message: "Not Found" }); }
       if (req.method === "GET" && u.startsWith("/contents/")) {
         const path = decodeURIComponent(u.slice(10)); const ref = url.searchParams.get("ref") ?? gh.head;
@@ -240,9 +240,9 @@ export async function startMocks(port = 54321) {
   await new Promise((r) => server.listen(port, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   /** Tests only: sign an access token with chosen claims (expired, wrong issuer, …). */
-  async function signToken(email, { expIn = 3600, issuer = `${base}/auth/v1`, audience = "authenticated", key = privateKey, kid = jwk.kid, authAgeSec = 0 } = {}) {
+  async function signToken(email, { expIn = 3600, issuer = `${base}/auth/v1`, audience = "authenticated", key = privateKey, kid = jwk.kid, authAgeSec = 0, amrAgeSec = authAgeSec } = {}) {
     const u = MOCK_USERS[email]; const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({ email, role: "authenticated", amr: [{ method: "password", timestamp: now - authAgeSec }], app_metadata: u.app_metadata, user_metadata: u.user_metadata })
+    return new SignJWT({ email, role: "authenticated", amr: [{ method: "password", timestamp: now - amrAgeSec }], app_metadata: u.app_metadata, user_metadata: u.user_metadata })
       .setProtectedHeader({ alg: "ES256", kid }).setSubject(u.id).setIssuer(issuer).setAudience(audience)
       .setIssuedAt(now - 7200).setExpirationTime(now + expIn).sign(key);
   }

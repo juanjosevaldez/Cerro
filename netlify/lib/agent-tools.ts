@@ -23,7 +23,8 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: "propose_change",
     description: "Propose file changes for the user to review as a diff. Nothing is committed until the user clicks Approve. " +
-      "Only src/, public/ (not sw.js), tests/ and docs/ (not docs/security*) may be changed. Send the full new file content.",
+      "Only src/ (not src/scoring/ or test files), public/ (not sw.js) and docs/ (not docs/security*) may be changed. " +
+      "Scoring and tests change only through a pull request. Send the full new file content.",
     strict: true,
     input_schema: {
       type: "object", additionalProperties: false, required: ["title", "summary", "files"],

@@ -5,8 +5,8 @@
 import type { Config, Context } from "@netlify/functions";
 import { requireRecentAdmin } from "../lib/auth.ts";
 import { errors, json, originAllowed } from "../lib/http.ts";
-import { audit, commitMessage, getProposal, PROPOSAL_TTL_MS, publicProposal, updateProposal, validateProposalInput, type Proposal } from "../lib/proposals.ts";
-import { commitFiles, type CommitResult } from "../lib/github.ts";
+import { APPROVING_STUCK_MS, audit, commitMessage, getProposal, PROPOSAL_TTL_MS, publicProposal, updateProposal, validateProposalInput, type Proposal } from "../lib/proposals.ts";
+import { commitFiles, findProposalCommit, type CommitResult } from "../lib/github.ts";
 
 export default async (req: Request, context: Context) => {
   if (req.method !== "POST") return errors.methodNotAllowed();
@@ -18,19 +18,43 @@ export default async (req: Request, context: Context) => {
   const found = await getProposal(context.params?.id ?? "");
   if (!found) return errors.notFound();
   let p: Proposal = found.data;
+  let current = found.etag;
+
+  // Stuck-approve recovery (ADR 0004): a function that died mid-approve leaves `approving` behind.
+  if (p.status === "approving") {
+    if (Date.now() - (p.approvingAt ?? p.createdAt) < APPROVING_STUCK_MS) return json(409, { error: "already_handled" });
+    const claimed = await updateProposal({ ...p, approvingAt: Date.now() }, current);   // one recovery at a time
+    if (claimed === null) return json(409, { error: "already_handled" });
+    let hit: { sha: string; url: string } | null;
+    try { hit = await findProposalCommit(p.id, p.baseCommitSha); } catch (e) {
+      console.error("approve recovery failed", e instanceof Error ? e.message : "unknown");
+      return json(502, { error: "commit_failed" });            // still `approving`; retryable again after 2 min
+    }
+    if (hit) {
+      const done: Proposal = { ...p, status: "committed", commitSha: hit.sha, commitUrl: hit.url };
+      if ((await updateProposal(done, claimed)) === null) return json(409, { error: "already_handled" });
+      context.waitUntil?.(audit("proposal.committed", { id: p.id, agent: p.agent, by: admin.userId, sha: hit.sha, recovered: true }));
+      return json(200, { proposal: publicProposal(done) });
+    }
+    // The commit never landed: back to pending, then approve normally below (the stale check still runs).
+    p = { ...p, status: "pending" };
+    const reset = await updateProposal(p, claimed);
+    if (reset === null) return json(409, { error: "already_handled" });
+    current = reset;
+  }
   if (p.status !== "pending") return json(409, { error: "not_pending", proposal: publicProposal(p) });
 
   if (Date.now() - p.createdAt > PROPOSAL_TTL_MS) {
-    await updateProposal({ ...p, status: "expired" }, found.etag);
+    await updateProposal({ ...p, status: "expired" }, current);
     return json(410, { error: "expired" });
   }
   // Never trust the stored copy blindly: run the same checks as at proposal time.
   const v = validateProposalInput({ title: p.title, summary: p.summary, files: p.files.map((f) => ({ path: f.path, action: f.action, content: f.content ?? "" })) });
   if (!v.ok) return json(422, { error: "invalid_proposal", detail: v.error });
 
-  const etag = await updateProposal({ ...p, status: "approving" }, found.etag);
+  p = { ...p, status: "approving", approvingAt: Date.now() };
+  const etag = await updateProposal(p, current);
   if (etag === null) return json(409, { error: "already_handled" });
-  p = { ...p, status: "approving" };
 
   let result: CommitResult;
   try {
