@@ -10,4 +10,7 @@ Source: https://docs.netlify.com/build/functions/environment-variables (read 202
 - Only some read-only Netlify variables (`URL`, `SITE_NAME`, `SITE_ID`) are available at runtime; most read-only ones exist only during the build.
 
 ## Beach Day variables
-`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `JOB_RUNNER_SECRET` (all secret), `AGENT_DAILY_BUDGET_USD` (not secret).
+- Secret: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`. (`JOB_RUNNER_SECRET` is not needed until background jobs exist.)
+- Not secret: `AGENT_DAILY_BUDGET_USD`.
+- Public, fine in the browser (D7): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. `scripts/postbuild.mjs` uses `SUPABASE_URL` to add the Supabase host to the CSP `connect-src` in `dist/_headers`. No service-role key is used.
+- Retired by D7, remove from Netlify if set: `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`.

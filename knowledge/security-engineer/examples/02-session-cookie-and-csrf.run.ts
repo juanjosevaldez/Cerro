@@ -1,8 +1,10 @@
 // Example 2: signed session cookie + layered CSRF checks for state-changing /api requests.
+// NOTE (D7): the console now authenticates with a Supabase JWT sent as `Authorization: Bearer`, not a cookie, so there is no
+// SESSION_SECRET. This example stays as a reference for signed cookies; the Origin / Fetch Metadata checks still apply to /api POSTs.
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-const SECRET = randomBytes(32);              // SESSION_SECRET in production (Netlify env, secret)
+const SECRET = randomBytes(32);              // would be a Netlify secret if we used cookies (retired by D7)
 const SITE = "https://beach-day.netlify.app";
 
 const sign = (v: string) => createHmac("sha256", SECRET).update(v).digest("base64url");

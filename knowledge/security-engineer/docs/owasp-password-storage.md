@@ -1,5 +1,7 @@
 # OWASP: password storage
 
+> Reference only since D7: the console uses Supabase Auth, so Beach Day stores no passwords or password hashes. Keep for the day we handle passwords ourselves.
+
 Source: OWASP Password Storage Cheat Sheet, https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html (read 2026-12-01)
 
 Recommended parameters (minimums, equivalent options):

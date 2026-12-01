@@ -21,4 +21,6 @@ Source: https://docs.netlify.com/manage/security/secure-access-to-sites/rate-lim
 ```
 
 ## Beach Day (Free plan, D4)
-Rule 1: `/api/auth/login` 5 per 60 s per IP. Rule 2: `/api/agents/chat` 20 per 60 s per IP and domain. Everything else: counters in Blobs.
+Rule 1: `/api/agents/chat` 20 per 60 s. Rule 2: `/api/proposals/:id/approve` 10 per 60 s (Approve deploys to production, D3). Both aggregate by ip and domain (source: `netlify.toml`). Everything else: counters in Blobs.
+
+History: until D7 rule 1 was `/api/auth/login` (5 per 60 s per IP). Login now belongs to Supabase Auth, which applies its own rate limits, so there is no login endpoint of ours to protect. See `docs/adr/0002-supabase-auth-for-console.md`.

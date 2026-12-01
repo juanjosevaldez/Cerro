@@ -11,11 +11,11 @@ Package `@netlify/blobs`. Use `getStore({ name, consistency: "strong" })` (site-
 ## Stores and keys
 | Store | Key | Value |
 |---|---|---|
-| `sessions` | `s/{sessionId}` | `{ createdAt, expiresAt, ipHash }` |
+| `sessions` | `s/{sessionId}` | `{ createdAt, expiresAt, ipHash }` (chat sessions only since D7; sign-in is Supabase's. Reference the user by `sub`; never store the JWT) |
 | `ratelimit` | `{scope}/{yyyy-mm-dd}/{subject}` | counters, token and USD totals |
 | `jobs` | `j/{jobId}` | `{ status, attempt, input, events[], result }` |
 | `proposals` | `p/{proposalId}` | `{ agent, title, files[], baseCommitSha, status, createdAt, sessionId }` |
-| `audit` | `a/{yyyy-mm-dd}/{ts}-{id}` | append-only log of logins, approvals and commits |
+| `audit` | `a/{yyyy-mm-dd}/{ts}-{id}` | append-only log of approvals and commits (with the Supabase `sub` and email of the approver) |
 
 ## Rules
 - Status changes use compare-and-set: `getWithMetadata` → `setJSON(key, value, { onlyIfMatch: etag })`. Retry on a mismatch; never blind-overwrite. Create with `onlyIfNew`.

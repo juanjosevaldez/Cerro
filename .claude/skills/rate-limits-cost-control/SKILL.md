@@ -8,7 +8,7 @@ user-invocable: false
 
 ## Netlify (Free plan, D4)
 - Only **2** code-based rules per project; window ≤ 180 s; over-limit returns 429.
-- Use them on `/api/auth/login` (5/60 s per IP) and `/api/agents/chat` (20/60 s per IP and domain).
+- Use them on `/api/agents/chat` (20/60 s) and `/api/proposals/:id/approve` (10/60 s), both aggregated by ip and domain (source: `netlify.toml`). Login is Supabase's job since D7, so there is no `/api/auth/login` rule.
 
 ## In code (Blobs counters)
 - Per session: 200 chat requests/day and a token cap.

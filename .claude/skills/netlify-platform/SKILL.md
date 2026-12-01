@@ -13,10 +13,10 @@ Reference: `docs/03-architecture.md`. Plan: **Free** (decision D4).
 - Routing: functions set `config.path` (e.g. `/api/agents/chat`); with a custom path the default `/.netlify/functions/<name>` URL is off.
 - Defaults: region `cmh` (US East); memory 1024 MB (fixed on Free).
 - Environment variables:
-  - Names: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `AGENT_DAILY_BUDGET_USD`, `JOB_RUNNER_SECRET`.
+  - Names: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `AGENT_DAILY_BUDGET_USD`, plus public `SUPABASE_URL` and `SUPABASE_ANON_KEY` (D7; `scripts/postbuild.mjs` generates the CSP, with the Supabase host in `connect-src`, into `dist/_headers`). `JOB_RUNNER_SECRET` is not needed until background jobs exist.
   - Mark secrets as secret. Free plan cannot choose scopes, so they are also visible to builds: never echo them.
   - **Changing a value needs a new deploy.**
 - **Custom headers in `netlify.toml` apply only to static files, not to function responses** (Netlify docs). Every function sets its own `content-security-policy`, `x-content-type-options`, `cache-control: no-store` and `referrer-policy`.
-- Headers in `netlify.toml` (static files): CSP (`connect-src` limited to self and the two Open-Meteo hosts), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, manifest content type, `sw.js` no-cache.
+- Headers in `netlify.toml` (static files): CSP (`connect-src` limited to self, the two Open-Meteo hosts and the Supabase host), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, manifest content type, `sw.js` no-cache.
 - Rollback: Deploys → publish a previous deploy (instant), then `git revert` the bad commit so `main` matches.
 - Never change site settings through the UI without recording it in `docs/03-architecture.md`.

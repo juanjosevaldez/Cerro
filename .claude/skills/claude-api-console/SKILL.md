@@ -18,4 +18,5 @@ Source: `docs/04-agent-console.md` §4.2 and https://platform.claude.com/docs. C
 - Caching: put the agent system prompt (plus its preloaded skills) before a `cache_control: { type: "ephemeral" }` breakpoint. Keep timestamps out of the cached prefix.
 - Errors: catch SDK error classes most-specific-first (rate limit → honour `retry-after`; 5xx → one retry; 4xx → user-facing error). Never forward raw API errors to the browser.
 - Record `usage` (input, output, cache read tokens) per request for the budget counters.
+- Every console function verifies the Supabase JWT and `app_metadata.role === "super_admin"` (D7, see `web-app-security`) before it calls Claude or GitHub.
 - CI never calls the real API; tests use a mocked client.

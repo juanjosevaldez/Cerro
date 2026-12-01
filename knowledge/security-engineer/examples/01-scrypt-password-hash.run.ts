@@ -1,4 +1,5 @@
-// Example 1: hash and verify the console password with scrypt at OWASP's parameters (N=2^17, r=8, p=1).
+// Example 1: hash and verify a password with scrypt at OWASP's parameters (N=2^17, r=8, p=1).
+// NOTE (D7): the console no longer stores a password hash (Supabase Auth does the password handling). Kept as a reference.
 import assert from "node:assert/strict";
 import { scrypt, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";

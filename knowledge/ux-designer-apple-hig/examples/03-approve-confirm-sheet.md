@@ -18,4 +18,4 @@ Decision D3: Approve commits straight to `main` and redeploys production, so the
 ## Why
 - The verb names the result ("Commit and deploy"), not "OK" (HIG Writing: action oriented).
 - Cancel is always present (HIG Sheets: pair Done with Cancel).
-- Session older than 15 minutes → re-enter the password before committing (security requirement), with the reason stated.
+- Session older than 15 minutes → ask the user to sign in again with Supabase (email and password, or Continue with Google) before committing (security requirement, D7), with the reason stated. Keep the proposal on screen while they do. If the signed-in user is not a `super_admin`, show "This account can't approve changes" and no Approve button.

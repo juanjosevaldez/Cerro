@@ -13,4 +13,6 @@ Source: OWASP Session Management Cheat Sheet, https://cheatsheetseries.owasp.org
 - Logout must invalidate the session **server-side**.
 
 ## Beach Day settings
+Since D7 the console has no session cookie of ours: it uses the Supabase access token (JWT) sent as `Authorization: Bearer` (see `supabase-auth-jwt-verification.md`). The cookie settings below apply only if we ever add our own cookie; the 15-minute re-authentication rule for Approve still stands, now as a fresh Supabase sign-in (check `iat`/`auth_time` or the session age).
+
 `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=28800` (8 h absolute), 30-minute idle timeout tracked in Blobs, fresh ID at login, server-side delete on logout, re-authentication for Approve if the session is older than 15 min (Approve deploys to production, decision D3).
