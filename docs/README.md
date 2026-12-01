@@ -13,6 +13,7 @@ These docs are the shared context for the team of agents that will build it. Eac
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, scoring test cases, CI, WCAG 2.2 AA checklist |
 | — | [expert-roster.md](expert-roster.md) | The 13 expert agents, their jobs, and the skills each owns or shares |
 | — | [decisions.md](decisions.md) | Decisions made by the project lead |
+| — | [agent-brains.md](agent-brains.md) | Each agent's model, first name and personality |
 | — | [../knowledge/](../knowledge/README.md) | Per-agent reference notes from official docs and runnable worked examples |
 
 ## Key decisions (proposed)

@@ -12,7 +12,7 @@ Beach Day is an installable PWA. A user picks a South Florida beach and sees whe
 
 ## The team
 
-Thirteen project subagents live in `.claude/agents/`. Thirty project skills live in `.claude/skills/`. Each agent preloads its skills through the `skills:` field. Roles, skills and who shares them: `docs/expert-roster.md`.
+Thirteen project subagents live in `.claude/agents/`. Thirty project skills live in `.claude/skills/`. Each agent preloads its skills through the `skills:` field. Roles, skills and who shares them: `docs/expert-roster.md`. Names, models and personalities: `docs/agent-brains.md`.
 
 Each agent also has its own knowledge folder, `knowledge/<agent-name>/`:
 - `docs/`: reference notes from the official documentation, each with its source link.
@@ -20,21 +20,21 @@ Each agent also has its own knowledge folder, `knowledge/<agent-name>/`:
 
 Every agent file has a **Before you answer** section: read every file in its knowledge folder first and prefer it over memory. Run the examples with `cd knowledge && npm install && node run-examples.mjs [agent-name]`. Index: `knowledge/README.md`.
 
-| Agent | Role |
-|---|---|
-| `orchestrator` | Runs the team: plans, runs experts in parallel, routes handoffs, enforces reviews |
-| `agent-builder` | Meta agent: builds and improves the agents and skills |
-| `software-architect` | System design, contracts, decision records |
-| `open-meteo-integration` | Open-Meteo Forecast and Marine API client |
-| `pwa-mobile-engineer` | Manifest, service worker, offline, install on iPhone and Android |
-| `security-engineer` | Threat model, auth, secrets, allow-lists, prompt injection, rate limits |
-| `agent-console-engineer` | Console functions: Claude API chat, jobs, proposals, Approve → commit |
-| `ui-designer-apple-liquid-glass` (Sable) | Apple-inspired Liquid Glass visual design and tokens |
-| `ux-designer-apple-hig` (Wren) | Flows, wording and accessibility following Apple's guidelines |
-| `qa-engineer` | Tests, quality gates, release sign-off |
-| `netlify-engineer` | Netlify config, build, environment variables, Blobs, deploys |
-| `frontend-engineer` | Implements the screens from the designs |
-| `beach-conditions-analyst` | Scoring model, thresholds, beach list, safety wording |
+| Agent | Name | Model | Role |
+|---|---|---|---|
+| `orchestrator` | Marina | opus | Runs the team: plans, runs experts in parallel, routes handoffs, enforces reviews |
+| `agent-builder` | Theo | sonnet | Meta agent: builds and improves the agents and skills |
+| `software-architect` | Ines | opus | System design, contracts, decision records |
+| `open-meteo-integration` | Milo | haiku | Open-Meteo Forecast and Marine API client |
+| `pwa-mobile-engineer` | Kai | sonnet | Manifest, service worker, offline, install on iPhone and Android |
+| `security-engineer` | Vera | opus | Threat model, auth, secrets, allow-lists, prompt injection, rate limits |
+| `agent-console-engineer` | Rafael | opus | Console functions: Claude API chat, jobs, proposals, Approve → commit |
+| `ui-designer-apple-liquid-glass` | Sable | sonnet | Apple-inspired Liquid Glass visual design and tokens |
+| `ux-designer-apple-hig` | Wren | sonnet | Flows, wording and accessibility following Apple's guidelines |
+| `qa-engineer` | Petra | sonnet | Tests, quality gates, release sign-off |
+| `netlify-engineer` | Dex | sonnet | Netlify config, build, environment variables, Blobs, deploys |
+| `frontend-engineer` | Lena | sonnet | Implements the screens from the designs |
+| `beach-conditions-analyst` | Coral | sonnet | Scoring model, thresholds, beach list, safety wording |
 
 ## How the team works
 

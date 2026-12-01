@@ -2,7 +2,7 @@
 
 **Decision (fixed):** Beach Day is a PWA on Netlify, with a static front end, Netlify Functions for the Claude and GitHub calls, and no other servers.
 
-This roster lists the expert agents needed to design, build, test and deploy Beach Day and to run its Agent Console. Each agent is a project subagent in `.claude/agents/<id>.md`, and each skill is a project skill in `.claude/skills/<folder>/SKILL.md`. Agents preload their owned and shared skills through the `skills:` field. How the team runs: [`CLAUDE.md`](../CLAUDE.md). Each agent's own reference notes and worked examples live in [`knowledge/<id>/`](../knowledge/README.md). The `id` is the agent's `name`, which is also how the Agent Console lists it.
+This roster lists the expert agents needed to design, build, test and deploy Beach Day and to run its Agent Console. Each agent is a project subagent in `.claude/agents/<id>.md`, and each skill is a project skill in `.claude/skills/<folder>/SKILL.md`. Agents preload their owned and shared skills through the `skills:` field. How the team runs: [`CLAUDE.md`](../CLAUDE.md). Names, models and personalities: [`agent-brains.md`](agent-brains.md). Each agent's own reference notes and worked examples live in [`knowledge/<id>/`](../knowledge/README.md). The `id` is the agent's `name`, which is also how the Agent Console lists it.
 
 - **Required roles:** 11, as specified.
 - **Added roles:** 2 (front-end engineer, beach-conditions analyst), each with a reason. §1.2 also lists roles that were considered and not added.
@@ -13,26 +13,26 @@ This roster lists the expert agents needed to design, build, test and deploy Bea
 
 ### 1.1 Required
 
-| # | Agent id | Role | One-line job description | Suggested model |
+| # | Agent id | Role | One-line job description | Model |
 |---|---|---|---|---|
 | 1 | `orchestrator` | Orchestrator | Runs the team: breaks goals into tasks, assigns them to the right expert, sequences work, resolves conflicts and decides when work is done. | opus |
-| 2 | `agent-builder` | Meta agent | Builds, evaluates and improves the other agents: writes their `.claude/agents` files, tunes their prompts, model and effort, and retires or splits agents that underperform. | opus |
+| 2 | `agent-builder` | Meta agent | Builds, evaluates and improves the other agents: writes their `.claude/agents` files, tunes their prompts, model and effort, and retires or splits agents that underperform. | sonnet |
 | 3 | `software-architect` | Software architect | Owns the system design (static front end + Netlify Functions + Blobs), module boundaries, data contracts and architecture decision records, and reviews changes for fit. | opus |
-| 4 | `open-meteo-integration` | API integration expert (Open-Meteo) | Builds the typed client for the Forecast and Marine APIs: request building, multi-beach batching, caching, error handling, unit settings, attribution and staying within the free-tier limits. | sonnet |
+| 4 | `open-meteo-integration` | API integration expert (Open-Meteo) | Builds the typed client for the Forecast and Marine APIs: request building, multi-beach batching, caching, error handling, unit settings, attribution and staying within the free-tier limits. | haiku |
 | 5 | `pwa-mobile-engineer` | Mobile / PWA expert | Makes the app installable and fast on iPhone and Android: manifest, icons, service worker, offline caching, update flow, iOS Add-to-Home-Screen hint, safe areas, and the PWA-vs-Capacitor decision. | sonnet |
 | 6 | `security-engineer` | Security expert | Threat-models the app and console and verifies the controls: password gate, cookies, CSRF, CSP, secrets handling, the token scoped to one repository, path allow-lists, prompt-injection defences and rate limits. | opus |
 | 7 | `agent-console-engineer` | Agent-console engineer | Builds the Agent Console: the agent list from `.claude/agents`, streaming chat through the Claude API, agent tools, background jobs, and the proposal → Approve → GitHub commit → redeploy flow, all inside Netlify Functions. | opus |
-| 8 | `ui-designer-apple-liquid-glass` | UI designer (persona **Sable**) | Designs the visual layer in an Apple-inspired Liquid Glass style: translucent materials, colour and verdict tokens, typography, iconography, motion and dark mode, delivered as design tokens and component specs. | opus |
-| 9 | `ux-designer-apple-hig` | UX designer (persona **Wren**) | Designs flows, navigation, information hierarchy and copy following Apple's Human Interface Guidelines, and owns accessibility and the honest safety wording. | opus |
+| 8 | `ui-designer-apple-liquid-glass` | UI designer (persona **Sable**) | Designs the visual layer in an Apple-inspired Liquid Glass style: translucent materials, colour and verdict tokens, typography, iconography, motion and dark mode, delivered as design tokens and component specs. | sonnet |
+| 9 | `ux-designer-apple-hig` | UX designer (persona **Wren**) | Designs flows, navigation, information hierarchy and copy following Apple's Human Interface Guidelines, and owns accessibility and the honest safety wording. | sonnet |
 | 10 | `qa-engineer` | QA engineer | Owns test strategy and quality gates: unit, fixture, function, end-to-end and accessibility tests on mobile devices, mocks for paid APIs, regression checks and release sign-off. | sonnet |
 | 11 | `netlify-engineer` | Netlify engineer | Owns the Netlify platform: build settings, `netlify.toml`, functions config and limits, environment variables, Blobs stores, rate-limit rules, headers, deploy previews, continuous deployment and rollbacks. | sonnet |
 
 ### 1.2 Added (needed for this app)
 
-| # | Agent id | Role | One-line job description | Why it is needed | Suggested model |
+| # | Agent id | Role | One-line job description | Why it is needed | Model |
 |---|---|---|---|---|---|
 | 12 | `frontend-engineer` | Front-end engineer | Implements the UI from Sable's and Wren's specs: beach picker, day cards, hourly charts, console screens, state management and performance budgets. | The designers specify and the PWA expert owns the app shell, but nobody else writes the actual screens. Without this role, design specs have no implementer. | sonnet |
-| 13 | `beach-conditions-analyst` | Beach-conditions / scoring analyst | Owns the beach-day scoring model: thresholds, gates, weights, confidence, the beach list and coordinates, and the comfort-vs-safety rules, backed by NWS, EPA and Florida sources. | The score is the product. Turning raw API fields into a verdict needs weather and marine knowledge plus safety judgement, which is different work from integrating the API. | opus |
+| 13 | `beach-conditions-analyst` | Beach-conditions / scoring analyst | Owns the beach-day scoring model: thresholds, gates, weights, confidence, the beach list and coordinates, and the comfort-vs-safety rules, backed by NWS, EPA and Florida sources. | The score is the product. Turning raw API fields into a verdict needs weather and marine knowledge plus safety judgement, which is different work from integrating the API. | sonnet |
 
 **Considered and not added.** Each is covered by an existing role:
 
