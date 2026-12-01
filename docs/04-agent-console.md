@@ -271,22 +271,43 @@ Approved via Agent Console
 - Defence in depth: optional GitHub **ruleset** on `main` restricting file paths (rulesets can block pushes touching given paths/extensions/sizes) so even a leaked token cannot change `netlify/functions/**`. Requires the token owner not to be in the bypass list.
 - **Decided (D5):** use the fine-grained PAT. (A GitHub App with short-lived installation tokens would be stronger but was not chosen.)
 
-### Write allow-list (initial)
+### Write allow-list (as built: `netlify/lib/allowlist.ts`)
+
+Checked when a proposal is made (`propose_change`) and again at approval. **Deny wins over allow.** Copied from the code on 2026-12-01; the code is the source of truth.
 
 ```ts
 export const WRITE_ALLOW = [
   /^src\/(?!.*\.env).+\.(ts|tsx|js|jsx|css|html|json|svg)$/,
   /^public\/(?!sw\.js$).+\.(png|svg|webmanifest|json|txt)$/,
-  /^tests\/.+\.(ts|js|json)$/,
   /^docs\/(?!security).+\.md$/,
 ];
 export const WRITE_DENY = [
   /^netlify\//, /^netlify\.toml$/, /^package(-lock)?\.json$/, /^pnpm-lock\.yaml$/,
-  /^\.github\//, /^\.claude\//, /^scripts\//, /(^|\/)\.env/, /(^|\/)\./,  // no dotfiles
+  /^\.github\//, /^\.claude\//, /^scripts\//, /(^|\/)\.env/i, /(^|\/)\./,
+  /(^|\/)_(headers|redirects)(\.|$)/i,            // Netlify routing/header files (would override the CSP)
+  /(^|\/)sw\.(js|ts|mjs)$/i,                          // service worker: controls every page offline
+  /^knowledge\//, /^netlify\b/i,
+  // Scoring and tests (ADR 0005, proposed): change them through a pull request.
+  /^src\/scoring\//i, /^tests\//i, /\.(test|spec)\.[cm]?[jt]sx?$/i, /(^|\/)__tests__\//i,
 ];
 ```
 
-Path validation before matching: reject absolute paths, `..` segments, backslashes, NUL, URL-encoded separators, and paths longer than 200 chars; normalise with `path.posix.normalize` and require the result to equal the input. Changes to `.claude/agents/**` (editing agents themselves) should be a separate, explicitly enabled feature.
+What changed from the initial design:
+- `tests/**` moved from allow to deny, and `src/scoring/**`, `*.test.*`, `*.spec.*` and `__tests__/` are denied anywhere. This is the write-scope decision in [ADR 0005](adr/0005-console-write-scope-excludes-scoring-and-tests.md), **Proposed, awaiting the project lead**.
+- Also denied: `_headers` and `_redirects` at any depth (a `public/_headers` would be copied into `dist/` and could override the generated CSP), service worker files `sw.js`/`sw.ts`/`sw.mjs` at any depth, `knowledge/`, and anything starting with `netlify` in any case (for example `Netlify.toml`, `netlify-x/`).
+- `.env` matching is now case-insensitive (`.ENV`, `.Env.local`).
+
+Path validation before matching (`basic()`):
+- Length 1–200 characters.
+- **ASCII character set only:** `^[A-Za-z0-9._@+/-]+$`. No spaces, control characters, quotes, `%`, `\` or Unicode look-alikes. NUL, backslashes and `%xx` encodings are also rejected explicitly.
+- No leading `/` and no `..` segment.
+- `path.posix.normalize(p)` must equal `p` (no `./`, `//` or trailing tricks).
+
+Reads (`list_files`, `read_file`) are wider but deny `.env*`, `node_modules/`, `netlify/lib/_generated/`, `dist/`, `.git/`, key files (`.pem`, `.key`, `.p12`, `.pfx`) and `.npmrc`.
+
+Changes to `.claude/agents/**` (editing agents themselves) should be a separate, explicitly enabled feature.
+
+**Open question (security-engineer, for the project lead):** the console may write `src/ui/**`, `src/styles/**` and `src/copy.ts`. CLAUDE.md requires Wren (UX) and Sable (visual) review for any UI change, and `src/copy.ts` holds the required safety copy (Open-Meteo credit, NWS rip-current link, "not a safety service" note). One Approve click can't give those reviews, and under D3 the change goes straight to production. Options are listed in ADR 0005.
 
 ### No secrets in the browser (checklist)
 
