@@ -11,6 +11,7 @@ These docs are the shared context for the team of agents that will build it. Eac
 | 3 | [03-architecture.md](03-architecture.md) | Static site + Netlify Functions, Functions limits, env vars, Blobs, rate limiting, deploy flow, `netlify.toml` |
 | 4 | [04-agent-console.md](04-agent-console.md) | Agent list from `.claude/agents`, Claude API usage, agent tools, approve → commit → redeploy, security model, long jobs |
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, scoring test cases, CI, WCAG 2.2 AA checklist |
+| — | [expert-roster.md](expert-roster.md) | The 13 expert agents, their jobs, and the skills each owns or shares |
 
 ## Key decisions (proposed)
 
