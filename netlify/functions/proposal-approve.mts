@@ -30,7 +30,9 @@ export default async (req: Request, context: Context) => {
     let hit: RecoveryLookup;
     try { hit = await findProposalCommit(p.id, p.baseCommitSha, expectedFiles(p)); } catch (e) {
       console.error("approve recovery failed", e instanceof Error ? e.message : "unknown");
-      return json(502, { error: "commit_failed" });            // still `approving`; retryable again after 2 min
+      // Still `approving` and the earlier commit may have landed: that is "unknown", never "commit_failed"
+      // (which promises main did not move). Retryable again after 2 min.
+      return json(502, { error: "commit_unknown" });
     }
     if (hit.status === "found") {
       const done: Proposal = { ...p, status: "committed", commitSha: hit.sha, commitUrl: hit.url };
