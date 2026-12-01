@@ -12,6 +12,7 @@ These docs are the shared context for the team of agents that will build it. Eac
 | 4 | [04-agent-console.md](04-agent-console.md) | Agent list from `.claude/agents`, Claude API usage, agent tools, approve → commit → redeploy, security model, long jobs |
 | 5 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test pyramid, scoring test cases, CI, WCAG 2.2 AA checklist |
 | — | [expert-roster.md](expert-roster.md) | The 13 expert agents, their jobs, and the skills each owns or shares |
+| — | [decisions.md](decisions.md) | Decisions made by the project lead |
 
 ## Key decisions (proposed)
 
@@ -40,14 +41,16 @@ These docs are the shared context for the team of agents that will build it. Eac
 | Touch target | ≥ 24×24 CSS px (WCAG 2.5.8), aim 44×44 |
 | Contrast | 4.5:1 text, 3:1 UI graphics |
 
-## Open questions for the team
+## Decisions and remaining questions
+
+Decided by the project lead; see [decisions.md](decisions.md): no rip-current proxy (link to NWS), Approve commits straight to `main`, Netlify Free plan, fine-grained personal access token.
+
+Still open:
 
 1. Framework: Preact vs Svelte vs vanilla (all fine with Vite + Netlify).
-2. Should approved commits go straight to `main` (as requested) or through a branch + Deploy Preview + CI gate first? (see 05 §5.2)
-3. Netlify plan: Free vs Pro affects env-var scoping, rate-limit rule count, function memory, and site password protection.
-4. v2 data: NWS (`api.weather.gov`) surf-zone / rip-current risk, NOAA CO-OPS tides, NHC storm banner. Each needs its own research.
-5. Verify the starter beach coordinates and facing direction on a map.
-6. Confirm Netlify's 60 s streaming limit with a real test (an older docs page says 10 s).
+2. v2 data: NOAA CO-OPS tides, NHC storm banner. Each needs its own research.
+3. Verify the starter beach coordinates and facing direction on a map.
+4. Confirm Netlify's 60 s streaming limit with a real test (an older docs page says 10 s).
 
 ## Research notes
 

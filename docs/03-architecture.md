@@ -86,6 +86,7 @@ From Netlify docs ([configuration defaults](https://docs.netlify.com/build/funct
 | `CONSOLE_PASSWORD_HASH` | scrypt hash of the console password (never the plain password) |
 | `SESSION_SECRET` | 32+ random bytes for HMAC-signing session cookies |
 | `AGENT_DAILY_BUDGET_USD` | Soft spend cap enforced in code |
+| `JOB_RUNNER_SECRET` | Shared secret on the internal call from `/api/jobs/start` to the background function |
 
 ### Netlify Blobs ([docs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/))
 
@@ -110,7 +111,7 @@ Two options; start with **A**.
 
 ## 3.5 Deploy flow
 
-1. Netlify site linked to GitHub repo, production branch `main`, build command `npm run build` (runs `scripts/build-agents.mjs` then `vite build`), publish dir `dist`.
+1. Netlify site linked to GitHub repo, production branch `main`, build command `npm run build` (runs `scripts/build-agents.mjs`, then the unit and function tests, then `vite build`, so a failing test stops a bad commit from replacing the live site; see decision D3), publish dir `dist`.
 2. Every push to `main` triggers a production deploy; pull requests get Deploy Previews.
 3. Agent-approved changes are commits to `main` made by the approve function → they trigger the same deploy (see [04](04-agent-console.md)). A Netlify **build hook** is not needed for that, but can be used to force a redeploy after rotating environment variables.
 4. Rollback: Netlify keeps previous deploys and can publish an older one instantly; Git history allows `git revert`.

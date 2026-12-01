@@ -28,6 +28,10 @@ specific, actionable feedback on quality, security, and best practices.
 - `model` accepts an alias (`sonnet`, `opus`, `haiku`, `fable`), a full model ID (e.g. `claude-opus-5-5`) or `inherit`.
 - There is **no `personality` field.** Convention for this project: start each body with a `## Personality` section (2–4 sentences). The build script extracts that section for the card; if missing, it falls back to `description`. Do **not** invent custom frontmatter keys; Claude Code may not tolerate them in future versions.
 
+### Skills in the console
+
+Agents list their project skills in the `skills:` field. Claude Code injects the full text of those skills into the subagent at startup. To give agents the same knowledge in the console, the build script appends each listed `.claude/skills/<name>/SKILL.md` body (without frontmatter) to that agent's system prompt in `agents-prompts.json`. Prompt caching keeps the repeated cost low.
+
 ### Build-time manifest
 
 `scripts/build-agents.mjs` runs during `npm run build`:
@@ -175,7 +179,7 @@ Commit message format: `agent(<name>): <title>` + body with the summary, proposa
 
 - Store only `CONSOLE_PASSWORD_HASH` (scrypt via Node `crypto.scrypt`, with salt and parameters in the string). Compare with `crypto.timingSafeEqual`.
 - On success, issue `session=<id>.<expiry>.<hmac>` signed with `SESSION_SECRET`, `Max-Age` 8 h, `HttpOnly; Secure; SameSite=Strict; Path=/api`. Store session ID in Blobs (strong consistency) so "log out everywhere" works by deleting the store keys.
-- The `/console` HTML can be public (it holds no secrets); every `/api/*` console endpoint checks the session. Optionally also put `/console` behind Netlify's own password protection (paid feature; check plan) as a second layer.
+- The `/console` HTML can be public (it holds no secrets); every `/api/*` console endpoint checks the session. Netlify's own site password protection is not used, because the project is on the Free plan (D4).
 - Changing the password = update env var + redeploy (env changes need a deploy).
 
 ### Fine-grained personal access token ([GitHub docs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens))
@@ -185,7 +189,7 @@ Commit message format: `agent(<name>): <title>` + body with the summary, proposa
 - Expiration: default 30 days; pick **≤ 90 days** and calendar the rotation. *"Personal access tokens are like passwords."* Delete when no longer needed.
 - Note: *"Tokens always include read-only access to all public repositories on GitHub."* That is harmless here.
 - Defence in depth: optional GitHub **ruleset** on `main` restricting file paths (rulesets can block pushes touching given paths/extensions/sizes) so even a leaked token cannot change `netlify/functions/**`. Requires the token owner not to be in the bypass list.
-- Alternative for later: a GitHub App installed on one repo with short-lived installation tokens is stronger than a PAT; more setup.
+- **Decided (D5):** use the fine-grained PAT. (A GitHub App with short-lived installation tokens would be stronger but was not chosen.)
 
 ### Write allow-list (initial)
 

@@ -33,7 +33,7 @@
 2. `npm run build` → secret grep on `dist/` → fail on match.
 3. On Deploy Preview: Playwright e2e against the preview URL + axe + Lighthouse CI budgets (e.g. LCP < 2.5 s on mobile, JS < 150 KB gzip).
 
-Note: agent-approved commits go straight to `main`. If the team wants tests to gate them, approve could instead commit to a branch `agent/<id>`, wait for the Deploy Preview + CI to pass, then fast-forward `main`. That is slower but safer; decide before building §4.4.
+**Decided (D3):** agent-approved commits go straight to `main` with no CI gate before production. To compensate, run the unit and function tests in the Netlify build (`npm run build` fails if tests fail, so a broken commit never replaces the live deploy), keep the Approve-time validation strict, and keep rollback one click away.
 
 ## 5.3 Accessibility (WCAG 2.2 AA)
 
