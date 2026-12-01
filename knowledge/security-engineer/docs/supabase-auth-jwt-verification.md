@@ -3,6 +3,7 @@
 Sources (read 2026-12-01 via the Supabase docs search):
 - https://supabase.com/docs/guides/auth/jwts
 - https://supabase.com/docs/guides/auth/signing-keys
+- https://supabase.com/docs/guides/auth/jwt-fields (JWT Claims Reference: `amr`)
 
 Context: decision D7 (Supabase sign-in replaces the password gate) and `docs/adr/0002-supabase-auth-for-console.md`. The ADR's JWKS/issuer details were written from memory; this note is the verified version.
 
@@ -41,7 +42,7 @@ What `netlify/lib/auth.ts` adds on top of the docs' minimum (reviewed by Vera, 2
 | `user_metadata` | **user-editable**: never use for authorization |
 | `role` | `"authenticated"` for every signed-in user. This is the Postgres role, **not** our `super_admin` |
 | `aal` | authentication assurance level |
-| `amr` | array of `{ method, timestamp }`, how and when the user authenticated |
+| `amr` | optional array of `{ method: string, timestamp: number }` (Unix **seconds**, same scale as `iat`). Methods: oauth, password, otp, totp, recovery, invite, sso/saml, magiclink, email/signup, email_change, token_refresh, anonymous |
 
 SDK route: `supabase.auth.getClaims()` verifies the token (JWKS for asymmetric keys) and returns the claims.
 
@@ -49,9 +50,9 @@ SDK route: `supabase.auth.getClaims()` verifies the token (JWKS for asymmetric k
 - Allow only when the verified token has `app_metadata.role === "super_admin"`. Take the role from `app_metadata` only; the top-level `role` claim is always `authenticated` and `user_metadata` can be edited by the user.
 - Fail closed: missing header, bad signature, wrong `iss`/`aud`, expired token, JWKS fetch failure or missing role all give 401 (not signed in) or 403 (signed in, not `super_admin`).
 - A role change shows up only in newly issued tokens, so on the JWKS path it takes effect after the token refreshes (default access-token lifetime 1 h). On the HS256 path it is immediate.
-- Re-authentication for Approve: use the latest `amr[].timestamp` (when the user last signed in), **never `iat`**. `iat` is reset on every token refresh, so a stolen refresh token would pass an `iat` check. `requireRecentAdmin` refuses with `401 { "error": "reauth_required", "maxAgeSec": 900 }` and `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=900` (the RFC 9470 step-up form).
+- Re-authentication for Approve: use the latest `amr[].timestamp` of an **interactive** method only (password, oauth, otp, totp, magiclink, sso/saml) and fail closed if there is none. Ignore `token_refresh` (a refresh must not reset the clock), anonymous, invite, email/signup, email_change and recovery. **Never use `iat`**: it is reset on every token refresh, so a stolen refresh token would pass an `iat` check. `requireRecentAdmin` refuses with `401 { "error": "reauth_required", "maxAgeSec": 900 }` and `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=900` (the RFC 9470 step-up form).
 
 ## Not covered / unverified
 - `EdDSA`: resolved by not accepting it (the docs above list only HS256, ES256, RS256). Add it only with a source.
 - `/auth/v1/user` body: `auth.ts` relies only on `id`, `email` and `app_metadata` (the GoTrue user object); anything else is unused. Not re-read from the docs (supabase.com unreachable from the agent sandbox on 2026-12-01).
-- `amr[].timestamp` units (`auth.ts` assumes Unix seconds and converts milliseconds defensively) and that `amr` keeps the original sign-in time across refreshes: from memory of Supabase's Auth server behaviour, **unverified**. If `amr` were refreshed, the step-up would be weaker but still fail closed for tokens with no `amr`.
+- Units are verified (seconds, jwt-fields page). **Unverified:** whether a refresh appends a `token_refresh` entry or keeps the original entries; the docs don't say. Excluding `token_refresh` is safe either way.

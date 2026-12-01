@@ -137,10 +137,20 @@ describe("function headers and request guards", () => {
 
 describe("recent sign-in for Approve (amr)", () => {
   const now = 1_800_000_000;
-  it("uses the latest amr timestamp, seconds or milliseconds", () => {
+  it("uses the latest interactive sign-in (Unix seconds)", () => {
     expect(authTime({ amr: [{ method: "password", timestamp: now - 5000 }, { method: "oauth", timestamp: now - 60 }] })).toBe(now - 60);
-    expect(authTime({ amr: [{ method: "password", timestamp: (now - 60) * 1000 }] })).toBe(now - 60);
-    for (const amr of [undefined, null, "x", [], [{ method: "password" }], [{ timestamp: "1" }], [{ timestamp: -1 }]]) expect(authTime({ amr })).toBeNull();
+    for (const m of ["password", "oauth", "otp", "totp", "magiclink", "sso/saml"]) expect(authTime({ amr: [{ method: m, timestamp: now }] }), m).toBe(now);
+    for (const amr of [undefined, null, "x", [], [{ method: "password" }], [{ method: "password", timestamp: "1" }], [{ method: "password", timestamp: -1 }], [{ timestamp: now }]]) expect(authTime({ amr })).toBeNull();
+  });
+  it("ignores token_refresh and non-sign-in methods, failing closed when nothing is left", () => {
+    for (const m of ["token_refresh", "anonymous", "invite", "email/signup", "email_change", "recovery", "PASSWORD"]) expect(authTime({ amr: [{ method: m, timestamp: now }] }), m).toBeNull();
+    // A fresh refresh must not reset the clock set by an old password sign-in.
+    const refreshed = { amr: [{ method: "password", timestamp: now - 3600 }, { method: "token_refresh", timestamp: now - 5 }] };
+    expect(authTime(refreshed)).toBe(now - 3600);
+    expect(isRecentAuth(refreshed, 900, now)).toBe(false);
+  });
+  it("a millisecond timestamp reads as far future and is refused", () => {
+    expect(isRecentAuth({ amr: [{ method: "password", timestamp: now * 1000 }] }, 900, now)).toBe(false);
   });
   it("is recent only within the window and not from the future", () => {
     expect(APPROVE_MAX_AUTH_AGE_SEC).toBe(900);
@@ -225,6 +235,10 @@ describe("requireAdmin against a local JWKS and Auth server (real verification c
     expect(r instanceof Response && await r.json()).toEqual({ error: "reauth_required", maxAgeSec: 900 });
     expect(r instanceof Response && r.headers.get("www-authenticate")).toContain("insufficient_user_authentication");
     expect(await status(requireRecentAdmin(req(await es({ amr: undefined }))))).toBe(401);
+    const refreshed = await es({ amr: [{ method: "password", timestamp: nowS() - 3600 }, { method: "token_refresh", timestamp: nowS() - 5 }] });
+    const rr = await requireRecentAdmin(req(refreshed, "/api/proposals/p1/approve"));
+    expect(rr instanceof Response && rr.status).toBe(401);
+    expect(rr instanceof Response && await rr.json()).toEqual({ error: "reauth_required", maxAgeSec: 900 });
     expect(await status(requireRecentAdmin(req(await es())))).toBe(200);
     expect(await status(requireAdmin(req(old)))).toBe(200);   // other endpoints don't need step-up
   });

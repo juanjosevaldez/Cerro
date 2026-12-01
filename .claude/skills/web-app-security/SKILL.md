@@ -16,7 +16,7 @@ user-invocable: false
 
 ## Requests
 - CSRF: the token is a bearer header set by JS, never a cookie, so a cross-site page can't send it; functions send no CORS headers. Keep defence in depth on every POST: `originAllowed` (reject `Sec-Fetch-Site` other than `same-origin`, require `Origin` equal to the site origin). The bearer token replaces the per-proposal CSRF token of the old cookie design.
-- Approve needs a sign-in within 15 min: `requireRecentAdmin` checks the latest `amr[].timestamp` (never `iat`, which resets on refresh) and returns `401 { "error": "reauth_required", "maxAgeSec": 900 }`. The UI asks the user to sign in again, then retries.
+- Approve needs a sign-in within 15 min: `requireRecentAdmin` checks the latest `amr[].timestamp` of an interactive method (password, oauth, otp, totp, magiclink, sso/saml; never `token_refresh`, never `iat`) and returns `401 { "error": "reauth_required", "maxAgeSec": 900 }`. The UI asks the user to sign in again, then retries.
 - Validate every input server-side: method, content type, size (chat ≤ 20 messages × 8 KB), and schema.
 - Errors are generic to the client and detailed only in logs.
 

@@ -37,35 +37,44 @@ export const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
-export type ToolContext = { agent: string; userId: string; headSha?: string; onProposal?: (p: Proposal) => void };
+export type ToolContext = { agent: string; userId: string; headSha?: string; onProposal?: (p: Proposal) => void; signal?: AbortSignal };
 export type ToolOutput = { content: string; is_error?: boolean };
 
 const MAX_READ = 100_000;
 
-export async function runTool(name: string, input: any, ctx: ToolContext): Promise<ToolOutput> {
+/** A string field of the (schema-checked, but still untrusted) tool input, or null. */
+function field(input: unknown, key: string): string | null {
+  if (!input || typeof input !== "object") return null;
+  const v = (input as Record<string, unknown>)[key];
+  return typeof v === "string" ? v : null;
+}
+
+export async function runTool(name: string, input: unknown, ctx: ToolContext): Promise<ToolOutput> {
   try {
-    ctx.headSha ??= await headSha();
+    const head = ctx.headSha ??= await headSha(undefined, ctx.signal);
     if (name === "list_files") {
-      const prefix = typeof input?.prefix === "string" ? input.prefix.replace(/^\.\//, "") : "";
+      const prefix = (field(input, "prefix") ?? "").replace(/^\.\//, "");
       const chk = checkReadPath(prefix.replace(/\/$/, ""));
       if (!chk.ok) return { content: `Not allowed: ${chk.why}`, is_error: true };
-      const files = (await listFiles(prefix, ctx.headSha)).filter((p) => checkReadPath(p).ok);
+      const files = (await listFiles(prefix, head, ctx.signal)).filter((p) => checkReadPath(p).ok);
       return { content: files.length ? files.join("\n") : "(no files)" };
     }
     if (name === "read_file") {
-      const chk = checkReadPath(input?.path);
-      if (!chk.ok || input?.path === "") return { content: `Not allowed: ${chk.ok ? "empty path" : chk.why}`, is_error: true };
-      const text = await readFileAt(input.path, ctx.headSha);
+      const path = field(input, "path");
+      const chk = checkReadPath(path);
+      if (!chk.ok || !path) return { content: `Not allowed: ${chk.ok ? "empty path" : chk.why}`, is_error: true };
+      const text = await readFileAt(path, head, ctx.signal);
       if (text === null) return { content: "File not found", is_error: true };
       return { content: text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n…(truncated)` : text };
     }
     if (name === "propose_change") {
-      const v = validateProposalInput(input ?? {});
+      const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+      const v = validateProposalInput({ title: o.title, summary: o.summary, files: o.files });
       if (!v.ok) return { content: v.error, is_error: true };
-      const base = ctx.headSha;
+      const base = head;
       const files: ProposalFile[] = [];
       for (const f of v.files) {
-        const before = await readFileAt(f.path, base);
+        const before = await readFileAt(f.path, base, ctx.signal);
         if (f.action === "create" && before !== null) return { content: `${f.path} already exists; use action "update"`, is_error: true };
         if (f.action !== "create" && before === null) return { content: `${f.path} does not exist; use action "create"`, is_error: true };
         files.push({ ...f, before });

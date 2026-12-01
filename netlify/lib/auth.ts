@@ -11,9 +11,10 @@
 //   200 for the same `sub` do we read the token's other claims (iss, aud, iat, amr).
 // - Access requires app_metadata.role === "super_admin". user_metadata is never read: users can edit it.
 //   Anonymous users (is_anonymous) and non-`authenticated` roles are refused.
-// - Step-up for Approve: `requireAdmin(req, { maxAuthAgeSec })` refuses tokens whose most recent sign-in
-//   (`amr[].timestamp`) is older than the limit, with 401 { error: "reauth_required" }. A refreshed token
-//   keeps the original sign-in time in `amr`, so a stolen refresh token alone can't approve.
+// - Step-up for Approve: `requireAdmin(req, { maxAuthAgeSec })` refuses tokens whose most recent
+//   interactive sign-in (`amr[].timestamp` of password/oauth/otp/totp/magiclink/sso/saml, never
+//   token_refresh) is older than the limit, with 401 { error: "reauth_required" }. So a stolen refresh
+//   token alone can't approve.
 // No service-role key is used anywhere.
 import { createRemoteJWKSet, decodeJwt, decodeProtectedHeader, jwtVerify, type JWTPayload } from "jose";
 import { config, ConfigError } from "./env.ts";
@@ -45,14 +46,21 @@ export function isSuperAdmin(claims: { app_metadata?: { role?: unknown } } | nul
   return claims?.app_metadata?.role === "super_admin";
 }
 
-/** Most recent sign-in time (Unix seconds) from `amr`, or null. Accepts seconds or milliseconds. */
+/**
+ * `amr` methods that prove the user just signed in interactively. Excluded on purpose: token_refresh (a
+ * refresh must never reset the step-up clock), anonymous, invite, email/signup, email_change, recovery.
+ * Source: https://supabase.com/docs/guides/auth/jwt-fields (amr timestamps are Unix seconds).
+ */
+export const INTERACTIVE_AMR_METHODS: ReadonlySet<string> = new Set(["password", "oauth", "otp", "totp", "magiclink", "sso/saml"]);
+
+/** Most recent interactive sign-in time (Unix seconds) from `amr`, or null (fail closed). */
 export function authTime(claims: { amr?: unknown } | null | undefined): number | null {
   if (!Array.isArray(claims?.amr)) return null;
   let best: number | null = null;
   for (const a of claims.amr as Amr[]) {
-    let t = typeof a?.timestamp === "number" && Number.isFinite(a.timestamp) && a.timestamp > 0 ? a.timestamp : null;
-    if (t === null) continue;
-    if (t > 1e12) t = Math.floor(t / 1000);            // defensive: milliseconds
+    if (typeof a?.method !== "string" || !INTERACTIVE_AMR_METHODS.has(a.method)) continue;
+    const t = a.timestamp;
+    if (typeof t !== "number" || !Number.isFinite(t) || t <= 0) continue;
     if (best === null || t > best) best = t;
   }
   return best;
