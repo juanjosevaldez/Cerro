@@ -78,7 +78,7 @@ Both APIs accept comma-separated `latitude`/`longitude` lists, so one call can f
 
 ## 1.3 Starter beach list
 
-Coordinates are **approximate** (public map centroids). Verify each on a map and nudge points onto the sand/shoreline before launch. Store them in a static `beaches.json` with an `orientation` (compass bearing the beach faces) so the scorer can tell onshore from offshore wind.
+Coordinates are **approximate** (public map centroids; reviewed from memory on 2026-12-01 and not checked on a live map, so still **unverified**). Open-Meteo snaps marine requests to the nearest sea cell (`cell_selection=sea`). Verify each on a map and nudge points onto the sand/shoreline before launch. `facesDeg` is the compass bearing the beach faces (`E` = 90, `E/SE` = 112, `S` = 180, `W` = 270). Bahia Honda uses 180 (the Atlantic-side beaches); Gulf-side coves face north, so onshore detection there is approximate. Store them in a static `beaches.json` with an `orientation` (compass bearing the beach faces) so the scorer can tell onshore from offshore wind.
 
 | id | Beach | Lat | Lon | Faces |
 |---|---|---|---|---|
@@ -128,6 +128,21 @@ Coordinates are **approximate** (public map centroids). Verify each on a map and
 | **UV** | 5% (and a badge) | UV ≤ 7 | ≥ 11 | EPA scale: 1–2 low, 3–7 *"Protection needed… Seek shade during late morning through mid-afternoon"*, 8+ *"Extra protection needed"* ([EPA](https://www.epa.gov/sunsafety/uv-index-scale-0)). South Florida midday UV is routinely 8–11+, so **UV should mostly drive advice ("SPF + shade 11–3"), not the verdict** |
 
 Use piecewise-linear ramps between the "100" and "0" points. Day score = mean of hourly scores in the best 3-hour block.
+
+Extras in the implementation **(heuristic)**: water above 86 °F falls linearly to 0 at 95 °F; short-period chop only applies from 1.5 ft; the onshore wave penalty only applies when wind is at least 10 mph; a factor whose input is missing or NaN is skipped (weights re-normalise), never scored as zero.
+
+### Comfort caps (heuristic)
+
+A weighted mean lets one bad factor hide behind good ones: with the weights above, 5 ft choppy waves with a 20 mph onshore wind still leave an otherwise ideal hour at 69 "fair", and a 70% rain chance leaves 75 "good". So each hour score is also limited by two caps, and the lower cap wins:
+
+| Cap | Rule | Effect |
+|---|---|---|
+| Worst core factor | `49 + 51 × min(rain, waves, wind, air) / 100` | Any of rain, waves, wind or air comfort at its zero point holds the hour at 49 or less ("poor"). A worst factor of 70 still allows 85 ("great"). |
+| Sun | `60 + 40 × sun / 100` | A fully overcast hour cannot beat 60 ("fair"). "Great" (85) needs cloud cover of about 72% or less; 50% cloud or less is uncapped. |
+
+Why: spec test case 3 (docs/05 §5.1) expects "poor" for 5 ft waves, 5 s period and onshore 20 mph, and the real 2026-12-01 South Beach day (calm, warm, 64–100% cloud) scored 92 "great" although it was grey. The caps change both without changing the weights (so rain 25 / waves 20 / wind 15 / air 15 / sun 10 / water 10 / UV 5 still hold). The wave cap is a comfort limit about chop and surf, **not a rip-current proxy**: it does not estimate current risk, and the NWS link stays (D2, §1.6). Sources: none official; both caps are design choices to be tuned with real users. Result for 2026-12-01 South Beach: 80 "good" (best window 9 am–12 pm; the 9 am hour is 63 and the grey afternoon hours are 60).
+
+Reason wording for water: "Cool water: 72 °F" below the ideal band and "Very warm water: 90 °F" above it (previously every weak water score read "Cool water").
 
 ### Verdict bands
 

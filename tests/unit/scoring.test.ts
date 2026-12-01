@@ -45,13 +45,11 @@ describe("spec cases", () => {
     expect(r.reasons[0]).toBe("Thunderstorms likely around 2 pm");
     expect(r.verdict).toBe("great");                               // the morning is still great
   });
-  // OPEN (handoff to beach-conditions-analyst): docs/05 case 3 expects "poor", but with the §1.4 weights waves + wind
-  // carry only 35%, so an otherwise ideal day can't fall below 65. The model gives "fair" (69). Pinned here until the
-  // analyst decides whether to change the weights or the test case.
-  it("3: waves 5 ft, period 5 s, onshore 20 mph -> fair (spec says poor; see note) with choppy reason", () => {
+  // Decided by the analyst: a comfort cap (docs/01 §1.4) holds an hour with a zero-point factor at 49 or less.
+  it("3: waves 5 ft, period 5 s, onshore 20 mph -> poor with choppy reason", () => {
     const r = scoreDay(day("2026-07-04", () => ({ waveFt: 5, wavePeriodS: 5, windMph: 20, gustMph: 30, windFromDeg: 90 })), beach, 0);
-    expect(r.verdict).toBe("fair");
-    expect(r.score).toBe(69);
+    expect(r.verdict).toBe("poor");
+    expect(r.score).toBe(49);
     expect(r.reasons.join(" ")).toMatch(/Windy: gusts to 30 mph/);
     expect(r.reasons.join(" ")).toMatch(/Choppy water: waves up to 5 ft/);
   });
@@ -80,10 +78,34 @@ describe("spec cases", () => {
   });
 });
 
+describe("comfort caps", () => {
+  it("70% rain all day is poor, not good (the weighted mean alone gives 75)", () => {
+    const r = scoreDay(day("2026-07-04", () => ({ rainPct: 70 })), beach, 0);
+    expect(r.verdict).toBe("poor"); expect(r.score).toBe(49);
+  });
+  it("calm, warm but fully overcast day is fair, not great", () => {
+    const r = scoreDay(day("2026-12-01", () => ({ cloudPct: 100 })), beach, 0);
+    expect(r.verdict).toBe("fair"); expect(r.score).toBe(60);
+    expect(r.reasons).toContain("Mostly cloudy");
+  });
+  it("75% cloud caps at good; 50% cloud stays great", () => {
+    expect(scoreDay(day("2026-12-01", () => ({ cloudPct: 75 })), beach, 0).verdict).toBe("good");
+    expect(scoreDay(day("2026-12-01", () => ({ cloudPct: 50 })), beach, 0).verdict).toBe("great");
+  });
+  it("very warm water is not described as cool", () => {
+    const r = scoreDay(day("2026-08-01", () => ({ sstF: 91 })), beach, 0);
+    expect(r.reasons.join(" ")).not.toMatch(/Cool water/);
+  });
+});
+
 describe("gates and helpers", () => {
   it("rough sea and gale gusts gate the hour", () => {
     expect(scoreHour(hour("2026-07-04T10:00", { waveFt: 6 }), beach, false).gated).toBe("Very rough sea");
     expect(scoreHour(hour("2026-07-04T10:00", { gustMph: 39 }), beach, false).gated).toBe("Gale-force gusts");
+  });
+  it("never returns NaN for missing or NaN inputs", () => {
+    const r = scoreDay(day("2026-07-04", () => ({ rainPct: NaN, feelsF: NaN, windMph: NaN, gustMph: NaN, cloudPct: NaN, uv: NaN, waveFt: NaN, sstF: NaN })), beach, 0);
+    expect(JSON.stringify(r)).not.toMatch(/NaN/); expect(Number.isFinite(r.score)).toBe(true);
   });
   it("confidence by lead time", () => {
     expect(scoreDay(day("2026-07-07"), beach, 3).confidence).toBe("medium");

@@ -18,7 +18,7 @@ export type Verdict = "great" | "good" | "fair" | "poor" | "no-go";
 export type HourResult = {
   time: string; score: number; gated: string | null; sub: Partial<Record<Factor, number>>;
   airF: number; feelsF: number; rainPct: number; windMph: number; gustMph: number; uv: number; cloudPct: number;
-  waveFt: number | null; code: number;
+  waveFt: number | null; sstF: number | null; code: number;
 };
 
 export type DayResult = {

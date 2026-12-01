@@ -4,6 +4,14 @@
 import type { Beach, DayIn, DayResult, Factor, HourIn, HourResult, Verdict } from "./types.ts";
 
 export const WEIGHTS: Record<Factor, number> = { rain: 25, waves: 20, wind: 15, air: 15, sun: 10, water: 10, uv: 5 };
+/**
+ * Comfort caps (heuristic, docs/01 §1.4). Hour score <= 49 ("poor") when rain, waves, wind or air comfort is at its
+ * zero point; the cap rises linearly to 100 as the worst of those four improves. Sun has its own gentler cap:
+ * a fully overcast hour cannot beat 60 ("fair"), and "great" (85) needs cloud cover of about 72% or less.
+ * These are comfort limits only, not a rip-current or safety estimate (D2).
+ */
+export const CAP_CORE_AT_ZERO = 49;
+export const CAP_SUN_AT_ZERO = 60;
 export const STORM_CODES = new Set([95, 96, 99]);
 
 const clamp = (x: number) => Math.max(0, Math.min(100, x));
@@ -29,17 +37,19 @@ export function scoreHour(h: HourIn, beach: Pick<Beach, "facesDeg">, prevHourSto
   else if ((h.waveFt ?? 0) >= 6) gated = "Very rough sea";
   else if (h.gustMph >= 39) gated = "Gale-force gusts";
 
-  const sub: Partial<Record<Factor, number>> = {
-    rain: Math.min(rampDown(num(h.rainPct), 10, 70), rampDown(num(h.rainIn), 0, 0.1)),
-    wind: Math.min(band(num(h.windMph), -20, 4, 12, 25), rampDown(num(h.gustMph), 18, 35)),
-    air: band(num(h.feelsF), 65, 78, 90, 103),
-    sun: rampDown(num(h.cloudPct), 50, 100),
-    uv: rampDown(num(h.uv), 7, 11),
-  };
+  // A factor with a missing or NaN input is skipped (weights re-normalise), never scored as the worst case.
+  const sub: Partial<Record<Factor, number>> = {};
+  if (Number.isFinite(h.rainPct) || Number.isFinite(h.rainIn))
+    sub.rain = Math.min(Number.isFinite(h.rainPct) ? rampDown(h.rainPct, 10, 70) : 100, Number.isFinite(h.rainIn) ? rampDown(h.rainIn, 0, 0.1) : 100);
+  if (Number.isFinite(h.windMph) || Number.isFinite(h.gustMph))
+    sub.wind = Math.min(Number.isFinite(h.windMph) ? band(h.windMph, -20, 4, 12, 25) : 100, Number.isFinite(h.gustMph) ? rampDown(h.gustMph, 18, 35) : 100);
+  if (Number.isFinite(h.feelsF)) sub.air = band(h.feelsF, 65, 78, 90, 103);
+  if (Number.isFinite(h.cloudPct)) sub.sun = rampDown(h.cloudPct, 50, 100);
+  if (Number.isFinite(h.uv)) sub.uv = rampDown(h.uv, 7, 11);
   if (h.waveFt !== undefined && Number.isFinite(h.waveFt)) {
     let w = rampDown(h.waveFt, 2, 5);
     if (h.waveFt >= 1.5 && (h.wavePeriodS ?? 99) < 6) w -= 15;                // short-period chop
-    if (h.windMph >= 10 && isOnshore(h.windFromDeg, beach.facesDeg)) w -= 10; // onshore wind adds chop
+    if (h.windMph >= 10 && Number.isFinite(h.windFromDeg) && isOnshore(h.windFromDeg, beach.facesDeg)) w -= 10; // onshore wind adds chop
     sub.waves = clamp(w);
   }
   if (h.sstF !== undefined && Number.isFinite(h.sstF)) sub.water = band(h.sstF, 68, 78, 86, 95);
@@ -47,11 +57,15 @@ export function scoreHour(h: HourIn, beach: Pick<Beach, "facesDeg">, prevHourSto
   // Weighted mean over the factors we have (re-normalised when marine data is missing).
   let sum = 0, wsum = 0;
   for (const [f, v] of Object.entries(sub) as [Factor, number][]) { sum += v * WEIGHTS[f]; wsum += WEIGHTS[f]; }
-  const score = gated ? 0 : Math.round(sum / wsum);
+  // Comfort caps (heuristic): a weighted mean lets one bad factor hide behind good ones, so cap the hour.
+  const core = Math.min(sub.rain ?? 100, sub.waves ?? 100, sub.wind ?? 100, sub.air ?? 100);
+  const cap = Math.min(CAP_CORE_AT_ZERO + (100 - CAP_CORE_AT_ZERO) * (core / 100),
+    CAP_SUN_AT_ZERO + (100 - CAP_SUN_AT_ZERO) * ((sub.sun ?? 100) / 100));
+  const score = gated || wsum === 0 ? 0 : Math.round(Math.min(sum / wsum, cap));
   return {
     time: h.time, score, gated, sub,
-    airF: h.airF, feelsF: h.feelsF, rainPct: h.rainPct, windMph: h.windMph, gustMph: h.gustMph, uv: h.uv,
-    cloudPct: h.cloudPct, waveFt: h.waveFt ?? null, code: h.code,
+    airF: num(h.airF), feelsF: num(h.feelsF), rainPct: num(h.rainPct), windMph: num(h.windMph), gustMph: num(h.gustMph), uv: num(h.uv),
+    cloudPct: num(h.cloudPct), waveFt: h.waveFt ?? null, sstF: h.sstF !== undefined && Number.isFinite(h.sstF) ? h.sstF : null, code: h.code,
   };
 }
 
@@ -108,7 +122,11 @@ export function reasonsFor(block: HourResult[], allHours: HourResult[], max = 3)
       return f < 78 ? `Cool: feels like ${f} °F` : `Hot: feels like ${f} °F`;
     },
     sun: () => "Mostly cloudy",
-    water: () => "Cool water",
+    water: () => {
+      const t = block.map((h) => h.sstF).filter((v): v is number => v !== null);
+      const f = t.length ? Math.round(avg(t)) : null;
+      return f !== null && f > 86 ? `Very warm water: ${f} °F` : f !== null ? `Cool water: ${f} °F` : "Water temperature off";
+    },
     uv: () => "Very strong sun",
   };
   const weak = [...factorAvg.entries()].filter(([, v]) => v < 70).sort((a, b) => a[1] - b[1]);
