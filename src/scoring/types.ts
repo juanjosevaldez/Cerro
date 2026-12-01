@@ -32,5 +32,7 @@ export type DayResult = {
   waterTempF: number | null;
   confidence: "high" | "medium" | "low";
   dailyAverage: number;
+  /** True when the beach window has fewer than 3 forecast hours: verdict is "no-go" with no best window, but it is missing data, not bad weather. Omitted otherwise. */
+  insufficientData?: boolean;
   hours: HourResult[];
 };

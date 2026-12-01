@@ -15,7 +15,7 @@ Full spec, sources and the beach list: `docs/01-beach-day-scoring.md` §1.3–1.
    - Apparent temperature ≥ 103 °F.
    - Wave height ≥ 6 ft (heuristic).
    - Gusts ≥ 39 mph (heuristic).
-3. Hour score = weighted sum.
+3. Hour score = weighted mean, then limited by the comfort caps (below).
 4. Day score = mean of the **best contiguous 3-hour block**. Also expose the daily average.
 5. Verdict bands: 85–100 great, 70–84 good, 50–69 fair, 1–49 poor, gated → no-go.
 
@@ -32,7 +32,16 @@ Full spec, sources and the beach list: `docs/01-beach-day-scoring.md` §1.3–1.
 
 If marine data is missing, drop Waves and Water and re-normalise the remaining weights. Sea-surface temperature arrives in °C; convert to °F before the Water ramp.
 
-Open question (from the real 2026-12-01 run): a calm, warm, overcast day scores 92 "great" because Sun weighs only 10%. Review the weight with real users.
+## Comfort caps (heuristic; docs/01 "Comfort caps", `src/scoring/score.ts`)
+A weighted mean lets one bad factor hide behind good ones, so the lower of two caps limits each hour. Weights stay as above.
+| Cap | Rule | Effect |
+|---|---|---|
+| Worst core factor | `49 + 51 × min(rain, waves, wind, air) / 100` | Any of the four at its zero point holds the hour at 49 or less ("poor"). |
+| Sun | `60 + 40 × sun / 100` | Fully overcast cannot beat 60 ("fair"); "great" needs cloud ≲ 72%; cloud ≤ 50% is uncapped. |
+
+Comfort limits only, not a rip-current proxy (D2). Real 2026-12-01 South Beach day: 80 "good", best window 09:00–12:00 (it was 92 "great" before the caps).
+
+**NaN-skip rule:** a factor whose input is missing or not finite is skipped and the weights re-normalise; it is never scored as the worst case. If no factor remains, the hour scores 0.
 
 ## Confidence
 Days 0–2 high, 3–4 medium, 5–7 low.
@@ -40,6 +49,6 @@ Days 0–2 high, 3–4 medium, 5–7 low.
 ## Rules
 - The scorer is a pure function with no I/O, clock or locale. Pass `now` and the time zone in.
 - Every result has 2–3 plain-language `reasons` (worst factors first) and UV advice.
-- Never output NaN; clamp to 0–100.
+- Never output NaN; clamp to 0–100. Reason wording is owned by `src/scoring/` and the docs; don't copy strings from here.
 - No rip-current rating (D2). Comfort, not safety.
 - Changing a threshold or weight: update the doc table, the fixtures and the tests in the same change. Mark design choices as heuristic.

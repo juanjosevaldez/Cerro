@@ -121,13 +121,13 @@ export function reasonsFor(block: HourResult[], allHours: HourResult[], max = 3)
       const f = Math.round(avg(block.map((h) => h.feelsF)));
       return f < 78 ? `Cool: feels like ${f} °F` : `Hot: feels like ${f} °F`;
     },
-    sun: () => "Mostly cloudy",
+    sun: () => "Mostly cloudy, less sun",
     water: () => {
       const t = block.map((h) => h.sstF).filter((v): v is number => v !== null);
       const f = t.length ? Math.round(avg(t)) : null;
-      return f !== null && f > 86 ? `Very warm water: ${f} °F` : f !== null ? `Cool water: ${f} °F` : "Water temperature off";
+      return f !== null && f > 86 ? `Very warm water: ${f} °F` : f !== null ? `Cool water: ${f} °F` : "Water temperature unavailable";
     },
-    uv: () => "Very strong sun",
+    uv: () => "Very strong sun: use sunscreen",
   };
   const weak = [...factorAvg.entries()].filter(([, v]) => v < 70).sort((a, b) => a[1] - b[1]);
   for (const [f] of weak) if (out.length < max) out.push(text[f]());
@@ -145,22 +145,25 @@ export function scoreDay(day: DayIn, beach: Pick<Beach, "facesDeg">, dayIndex: n
   const d = day.date;
   const startCandidates = [`${d}T${windowStart}`, day.sunrise].filter(Boolean).sort();
   const endCandidates = [`${d}T${windowEnd}`, day.sunset].filter(Boolean).sort();
-  const start = startCandidates[startCandidates.length - 1];
-  const end = endCandidates[0];
+  const start = startCandidates[startCandidates.length - 1] ?? `${d}T${windowStart}`;
+  const end = endCandidates[0] ?? `${d}T${windowEnd}`;
 
   const scored: HourResult[] = [];
   for (let i = 0; i < day.hours.length; i++) {
-    const prevStorm = i > 0 && STORM_CODES.has(day.hours[i - 1].code);
-    scored.push(scoreHour(day.hours[i], beach, prevStorm));
+    const cur = day.hours[i];
+    if (!cur) continue;
+    const prev = i > 0 ? day.hours[i - 1] : undefined;
+    scored.push(scoreHour(cur, beach, prev !== undefined && STORM_CODES.has(prev.code)));
   }
   const inWindow = scored.filter((h) => h.time >= start && h.time < end);
 
   let best: { start: string; end: string; score: number; hours: HourResult[] } | null = null;
   for (let i = 0; i + 3 <= inWindow.length; i++) {
     const block = inWindow.slice(i, i + 3);
-    if (block.some((h) => h.gated)) continue;
+    const first = block[0], last = block[2];
+    if (!first || !last || block.some((h) => h.gated)) continue;
     const s = Math.round(avg(block.map((h) => h.score)));
-    if (!best || s > best.score) best = { start: block[0].time.slice(11), end: nextHour(block[2].time), score: s, hours: block };
+    if (!best || s > best.score) best = { start: first.time.slice(11), end: nextHour(last.time), score: s, hours: block };
   }
 
   const score = best ? best.score : 0;
@@ -169,13 +172,16 @@ export function scoreDay(day: DayIn, beach: Pick<Beach, "facesDeg">, dayIndex: n
   const sstVals = ssts.map((h) => h.sstF).filter((v): v is number => v !== undefined && Number.isFinite(v));
   const dayUv = Number.isFinite(day.uvMax) ? day.uvMax : Math.max(0, ...day.hours.map((h) => num(h.uv)));
   const hasMarine = waves.length > 0;
+  // Fewer than 3 hours in the window (e.g. the last forecast day is cut off): not "no-go" weather, just no data.
+  const insufficientData = inWindow.length < 3;
 
   return {
     date: d,
     verdict: best ? verdictFor(score) : "no-go",
     score,
     bestWindow: best && { start: best.start, end: best.end },
-    reasons: reasonsFor(best?.hours ?? [], inWindow),
+    reasons: insufficientData ? ["Not enough forecast hours"] : reasonsFor(best?.hours ?? [], inWindow),
+    ...(insufficientData ? { insufficientData: true } : {}),
     uvMax: round1(dayUv),
     uvAdvice: uvAdvice(dayUv),
     waveFtMax: hasMarine ? round1(Math.max(...waves)) : null,

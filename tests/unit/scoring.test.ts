@@ -86,7 +86,7 @@ describe("comfort caps", () => {
   it("calm, warm but fully overcast day is fair, not great", () => {
     const r = scoreDay(day("2026-12-01", () => ({ cloudPct: 100 })), beach, 0);
     expect(r.verdict).toBe("fair"); expect(r.score).toBe(60);
-    expect(r.reasons).toContain("Mostly cloudy");
+    expect(r.reasons).toContain("Mostly cloudy, less sun");
   });
   it("75% cloud caps at good; 50% cloud stays great", () => {
     expect(scoreDay(day("2026-12-01", () => ({ cloudPct: 75 })), beach, 0).verdict).toBe("good");
@@ -95,6 +95,40 @@ describe("comfort caps", () => {
   it("very warm water is not described as cool", () => {
     const r = scoreDay(day("2026-08-01", () => ({ sstF: 91 })), beach, 0);
     expect(r.reasons.join(" ")).not.toMatch(/Cool water/);
+  });
+});
+
+describe("reason wording", () => {
+  it("uses the reviewed strings, each under 40 characters", () => {
+    const water = scoreDay(day("2026-07-04", () => ({ sstF: 72 })), beach, 0).reasons;
+    expect(water).toContain("Cool water: 72 °F");
+    const noSst = scoreHour(hour("2026-07-04T10:00", { sstF: undefined }), beach, false);
+    expect(noSst.sub.water).toBeUndefined();
+    const uv = scoreDay(day("2026-07-04", () => ({ uv: 12 })), beach, 0).reasons;
+    expect(uv).toContain("Very strong sun: use sunscreen");
+    for (const r of [...water, ...uv, "Mostly cloudy, less sun", "Water temperature unavailable", "Not enough forecast hours"]) expect(r.length).toBeLessThan(40);
+  });
+  it("calm day gives a single reason", () => {
+    expect(scoreDay(day("2026-07-04"), beach, 0).reasons).toEqual(["Calm, warm and mostly dry"]);
+  });
+});
+
+describe("insufficient data", () => {
+  it("fewer than 3 window hours -> no-go, no window, flagged, own reason", () => {
+    const d = day("2026-07-04", () => ({}), 11);   // hours 00:00-10:00: only 9:00 and 10:00 are in the window
+    const r = scoreDay(d, beach, 7);
+    expect(r.insufficientData).toBe(true);
+    expect(r.verdict).toBe("no-go"); expect(r.bestWindow).toBeNull(); expect(r.score).toBe(0);
+    expect(r.reasons).toEqual(["Not enough forecast hours"]);
+  });
+  it("no hours at all is also flagged", () => {
+    const r = scoreDay(day("2026-07-04", () => ({}), 0), beach, 0);
+    expect(r.insufficientData).toBe(true); expect(r.reasons).toEqual(["Not enough forecast hours"]);
+  });
+  it("exactly 3 hours is enough; a gated day is not 'insufficient'", () => {
+    expect(scoreDay(day("2026-07-04", () => ({}), 12), beach, 0).insufficientData).toBeUndefined();
+    const hot = scoreDay(day("2026-07-04", () => ({ feelsF: 104 })), beach, 0);
+    expect(hot.verdict).toBe("no-go"); expect(hot.insufficientData).toBeUndefined();
   });
 });
 

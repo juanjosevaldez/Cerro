@@ -27,11 +27,11 @@ assert.equal(day.date, "2026-12-01");
 assert.equal(day.hours.length, 8);                        // 09:00..16:00 inside sunrise 06:50 / sunset 17:28
 assert.ok(day.hours.every((x) => x.gated === null));      // no storms that day
 assert.deepEqual(day.bestWindow, { start: "09:00", end: "12:00" });
-assert.equal(day.score, 92);
-assert.equal(day.verdict, "great");                       // calm 1 ft sea, 78 °F water, light wind, low rain
+assert.equal(day.score, 80);
+assert.equal(day.verdict, "good");                        // calm sea, but the sun cap holds grey hours at about 60 ("fair")
 // The weakest factor in the best block is sun (64-96% cloud): the reasons must mention it.
 const avg = (f: "sun" | "rain" | "waves") => day.block.reduce((a, x) => a + (x.sub[f] ?? 0), 0) / day.block.length;
 assert.ok(avg("sun") < 70 && avg("waves") === 100);
-// Design note for the analyst: with a 10% weight, a fully overcast sky can cost at most 10 points,
-// so a grey but calm day still rates "great". Revisit the sun weight if users disagree.
+// Comfort caps (docs/01): without them this grey day scored 92 "great"; the sun cap (60 + 40 x sun/100) brings it to 80.
+assert.ok(day.hours.some((x) => x.score <= 63));          // 9 am is 63, the grey afternoon hours are 60
 console.log("ok: real day scored", day.score, day.verdict, `${day.bestWindow!.start}-${day.bestWindow!.end}`);

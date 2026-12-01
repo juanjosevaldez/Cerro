@@ -24,6 +24,10 @@ export const COPY = {
   "install.heading": "Get Beach Day on your home screen",
   "install.ios": "To install, tap Share, then Add to Home Screen.",
   "install.prompt": "Install Beach Day to open it from your home screen, even offline.",
+  // Android hint (moved from src/pwa.ts). Same words as install.prompt on purpose; keep both until pwa.ts stops using one.
+  "install.android": "Install Beach Day to open it from your home screen, even offline.",
+  // A day with fewer than 3 forecast hours in the beach window. Never show "Not a beach day" for this.
+  "day.insufficientData": "Not enough forecast data for this day",
   "update.available": "A new version of Beach Day is ready.",
   "update.reload": "Reload",
   "footer.attribution": "Weather data by Open-Meteo.com",
@@ -57,6 +61,10 @@ export const COPY = {
   "console.chat.thinking": "{agent} is answering…",
   "console.chat.done": "{agent} finished answering.",
   "console.chat.error": "The agent couldn't answer. Try again in a moment.",
+  // Server stopped the turn at about 50 s and sent a `continue` event.
+  "console.chat.continue": "The agent ran out of time for this reply. Send “continue” to let it carry on.",
+  // Server sent `discard` after a mid-stream refusal; a fallback answer follows. Remove the withdrawn text from the transcript.
+  "console.chat.discarded": "That reply was withdrawn. The agent's answer follows.",
 
   // Agent Console: proposals, Approve (D3: commits straight to main and redeploys the live app) and Reject
   "console.proposal.review": "Review changes",
@@ -74,7 +82,11 @@ export const COPY = {
   "console.approve.stale": "This proposal is out of date: {files} changed since it was written. Ask the agent to update it.",
   "console.approve.failed": "The commit didn't go through, so main is unchanged. Try again, or ask the agent to propose it again.",
   // Network dropped before we heard back: the commit may or may not have happened. Don't claim either.
-  "console.approve.unknown": "We lost the connection before we heard back. Check the commit history on GitHub before you try again.",
+  "console.approve.unknown": "We lost the connection before we heard back. The commit may have gone through. Reload this proposal to see its status before you try again.",
+  // Signed in more than 15 minutes ago (step-up before Approve). Keep the proposal on screen.
+  "console.approve.reauth": "For your security, sign in again to approve. It's been more than 15 minutes since you last signed in.",
+  // Server returned 409 already_handled while another approval is in flight.
+  "console.approve.inProgress": "Approval already in progress. Reload this proposal in a moment to see its status.",
   "console.rejected": "Proposal rejected. Nothing was committed.",
   "console.reject.failed": "The proposal wasn't rejected. Try again.",
 } as const;

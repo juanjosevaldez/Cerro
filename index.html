@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Beach Day – South Florida</title>
   <meta name="description" content="Is today a good beach day? Waves, wind, rain, UV and water temperature for South Florida beaches.">
-  <meta name="theme-color" content="#0a6b94">
+  <meta name="theme-color" content="#0a6b94" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1418" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
@@ -18,9 +19,9 @@
   <div class="topbar-inner">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
     <nav class="nav" aria-label="Main">
-      <a href="/" aria-current="page">Beach Day</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/resources/">Resources</a>
+      <a href="/guide/">Guide</a>
       <a href="/console/">Agents</a>
     </nav>
   </div>
@@ -33,7 +34,7 @@
   </div>
   <p id="status" class="status small muted" role="status" aria-live="polite"></p>
   <div id="error" hidden>
-    <p class="notice" id="error-text"></p>
+    <p class="notice" id="error-text" role="alert"></p>
     <button type="button" class="button" id="retry">Try again</button>
   </div>
   <section id="today" aria-labelledby="today-title" aria-busy="true">
@@ -52,9 +53,10 @@
       <button type="button" class="button secondary" id="install-dismiss">Not now</button>
     </div>
   </section>
-  <div class="toast" id="update-toast" role="status" hidden>
-    <span>A new version of Beach Day is ready.</span>
-    <button type="button" class="button" id="update-reload">Reload</button>
+  <p id="update-status" class="visually-hidden" role="status" aria-live="polite"></p>
+  <div class="toast" id="update-toast" hidden>
+    <span id="update-text"></span>
+    <button type="button" class="button" id="update-reload"></button>
   </div>
 </main>
 <footer class="site-footer">

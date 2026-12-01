@@ -103,7 +103,7 @@ Coordinates are **approximate** (public map centroids; reviewed from memory on 2
 
 1. **Score hours, then days.** Compute a 0–100 score for each daylight hour in a "beach window" (default 9:00–17:00 local, clipped to sunrise/sunset), then aggregate to a day. The day verdict uses the **best contiguous 3-hour block** (people go to the beach for a few hours, not all day), and the UI also shows the daily average.
 2. **Hard gates first, weighted score second.** Some conditions make a day "No-go" regardless of sunshine.
-3. **Always explain.** Each sub-score yields a short reason ("Thunderstorms likely after 2 pm", "Waves 4–5 ft, choppy"). Show the top 2–3 negative reasons.
+3. **Always explain.** Each sub-score yields a short reason ("Thunderstorms likely after 2 pm", "Waves 4–5 ft, choppy"). Show up to 3 negative reasons (1 when nothing is weak; see §1.5).
 4. **Deterministic and pure.** The scorer is a pure function `score(hourlyWeather, hourlyMarine, beach, prefs) → result`, which makes it easy to unit-test (see [05](05-testing-and-accessibility.md)).
 
 ### Hard gates (force verdict to "No-go" for the affected hours)
@@ -167,19 +167,36 @@ Forecast skill drops with lead time. Show a confidence label: days 0–2 "High",
 ## 1.5 Output shape (contract for UI and tests)
 
 ```ts
+type HourResult = {
+  time: string;              // "YYYY-MM-DDTHH:MM", America/New_York
+  score: number;             // 0–100; 0 when gated
+  gated: string | null;      // "Thunderstorm", "Thunderstorm nearby", "Dangerous heat", "Very rough sea", "Gale-force gusts"
+  sub: Partial<Record<"rain" | "waves" | "wind" | "air" | "sun" | "water" | "uv", number>>; // 0–100, missing factors absent
+  airF: number; feelsF: number; rainPct: number; windMph: number; gustMph: number; uv: number; cloudPct: number;
+  waveFt: number | null;     // null when marine data is missing
+  sstF: number | null;       // sea-surface temperature in °F (converted from °C); null when missing
+  code: number;              // WMO weather code
+};
+
 type DayResult = {
   date: string;              // YYYY-MM-DD, America/New_York
   verdict: "great" | "good" | "fair" | "poor" | "no-go";
-  score: number;             // 0–100, NaN-free
+  score: number;             // 0–100, NaN-free; mean of the best contiguous 3-hour block
+  dailyAverage: number;      // 0–100; mean of all hour scores in the beach window (0 when the window is empty)
   bestWindow: { start: string; end: string } | null;
-  reasons: string[];         // top 2–3, plain language
+  reasons: string[];         // 1–3, plain language, worst factors first (see below)
   uvMax: number; uvAdvice: string;
   waveFtMax: number | null;  // null beyond marine horizon (8 days)
   waterTempF: number | null;
   confidence: "high" | "medium" | "low";
-  hours: HourResult[];       // for the detail chart
+  insufficientData?: boolean; // true only when the beach window has fewer than 3 forecast hours; omitted otherwise
+  hours: HourResult[];       // beach-window hours, for the detail chart
 };
 ```
+
+**Reasons: 1–3 per day (decided).** Up to 3 reasons, worst factors first (gates, then factors scoring below 70). A day with no weak factor returns exactly one reason, "Calm, warm and mostly dry". UI code must not assume 2 or 3. Wording (each under about 40 characters): "Mostly cloudy, less sun", "Very strong sun: use sunscreen", "Water temperature unavailable", "Cool water: 72 °F", "Very warm water: 90 °F", "Windy: gusts to 30 mph", "Choppy water: waves up to 5 ft".
+
+**Not enough data.** If the beach window (9:00–17:00 clipped to sunrise/sunset) holds fewer than 3 forecast hours, for example a cut-off last forecast day, no 3-hour block exists. The result has `insufficientData: true`, `verdict: "no-go"`, `score: 0`, `bestWindow: null` and the single reason "Not enough forecast hours". The UI should show this as missing data, not as bad weather. A day whose hours are all gated is a real "no-go" and leaves `insufficientData` unset.
 
 ---
 

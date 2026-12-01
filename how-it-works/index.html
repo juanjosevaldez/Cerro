@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>How it works – Beach Day</title>
   <meta name="description" content="How Beach Day scores comfort at South Florida beaches, and what it does not do.">
-  <meta name="theme-color" content="#0a6b94">
+  <meta name="theme-color" content="#0a6b94" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1418" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
@@ -18,9 +19,9 @@
   <div class="topbar-inner">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
     <nav class="nav" aria-label="Main">
-      <a href="/">Beach Day</a>
       <a href="/how-it-works/" aria-current="page">How it works</a>
       <a href="/resources/">Resources</a>
+      <a href="/guide/">Guide</a>
       <a href="/console/">Agents</a>
     </nav>
   </div>
@@ -78,6 +79,7 @@
     <li><strong>Approve or reject.</strong> <strong>Reject</strong> discards the proposal and nothing is committed. <strong>Approve</strong> first asks you to confirm, because it commits straight to <code>main</code> and Netlify then redeploys the live app for everyone. There is no preview step.</li>
     <li><strong>Check the result.</strong> The page shows the commit ID with a link to GitHub. If a file changed after the agent wrote its proposal, Approve stops and tells you to ask the agent to update it.</li>
   </ol>
+  <p><strong>What console agents can't change.</strong> They can't edit the scoring code (<code>src/scoring/</code>) or test files. A change to those goes through a pull request on GitHub, so it gets the usual review and the tests run first. Before Approve, the page asks you to sign in again if your last sign-in was more than 15 minutes ago.</p>
   <p>If a change turns out to be wrong, open <strong>Deploys</strong> in Netlify and publish the previous deploy, then revert the commit on <code>main</code>.</p>
 
   <h2>The agent team</h2>

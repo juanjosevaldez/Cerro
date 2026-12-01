@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Setup and deploy guide – Beach Day</title>
   <meta name="description" content="Step-by-step guide to set up Supabase sign-in, the GitHub token and Netlify, and deploy Beach Day.">
-  <meta name="theme-color" content="#0a6b94">
+  <meta name="theme-color" content="#0a6b94" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1418" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
@@ -18,9 +19,9 @@
   <div class="topbar-inner">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Beach Day</a>
     <nav class="nav" aria-label="Main">
-      <a href="/">Beach Day</a>
       <a href="/how-it-works/">How it works</a>
       <a href="/resources/">Resources</a>
+      <a href="/guide/" aria-current="page">Guide</a>
       <a href="/console/">Agents</a>
     </nav>
   </div>
@@ -46,7 +47,14 @@
     </li>
     <li>
       <h2>Create the Supabase project</h2>
-      <p>At <a href="https://supabase.com/dashboard" rel="noopener">the Supabase dashboard</a>, create a project. Open <strong>Project Settings → API</strong> and copy the <strong>Project URL</strong> and the <strong>anon public key</strong>. Both are public. If your dashboard only shows newer "publishable" keys, look for the legacy <strong>anon</strong> key. Don't copy the service-role key anywhere; Beach Day doesn't use it.</p>
+      <p>At <a href="https://supabase.com/dashboard" rel="noopener">the Supabase dashboard</a>, create a project. Open <strong>Project Settings → API</strong> and copy the <strong>Project URL</strong> and the <strong>publishable key</strong> (starts with <code>sb_publishable_</code>). Older projects show a legacy <strong>anon public</strong> key instead; either works. Both are public. Never copy the <strong>secret</strong> key (<code>sb_secret_…</code>) or the service-role key anywhere; Beach Day doesn't use them.</p>
+      <p>While you're in Supabase, check these settings. They keep the console's sign-in tight:</p>
+      <ul>
+        <li>Keep refresh-token rotation and reuse detection on.</li>
+        <li>Set the access-token lifetime to 1 hour or less.</li>
+        <li>Prefer asymmetric (ECC P-256) JWT signing keys.</li>
+      </ul>
+      <p>You'll also notice that the Agents page asks you to sign in again before <strong>Approve</strong> if your last sign-in was more than 15 minutes ago. That is on purpose.</p>
     </li>
     <li>
       <h2>Create the GitHub token</h2>
@@ -72,7 +80,7 @@
         <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Secret?</th></tr></thead>
         <tbody>
           <tr><td><code>SUPABASE_URL</code></td><td>Supabase Project URL (from step 2)</td><td>No (public)</td></tr>
-          <tr><td><code>SUPABASE_ANON_KEY</code></td><td>Supabase anon public key (from step 2)</td><td>No (public)</td></tr>
+          <tr><td><code>SUPABASE_ANON_KEY</code></td><td>Supabase publishable key or legacy anon key (from step 2)</td><td>No (public)</td></tr>
           <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Claude API key (from step 4)</td><td>Yes</td></tr>
           <tr><td><code>GITHUB_TOKEN</code></td><td>Fine-grained token (from step 3)</td><td>Yes</td></tr>
           <tr><td><code>GITHUB_REPO</code></td><td>Optional. <code>owner/name</code>. Defaults to <code>juanjosevaldez/Cerro</code>, so set it if you use a fork.</td><td>No</td></tr>
@@ -107,7 +115,7 @@ where email = 'you@example.com';</code></pre>
         <li>Open the site on your phone, pick a beach, and add it to your home screen. On iPhone, tap Share, then Add to Home Screen.</li>
         <li>Open <a href="/console/">Agents</a> and sign in. A signed-in account without the role sees a message that it can't use the console.</li>
         <li>Chat with an agent.</li>
-        <li>Ask an agent for a small docs change and review the diff. <strong>Approve</strong> commits straight to <code>main</code> and Netlify redeploys the live app for everyone, so pick a change you are happy to publish.</li>
+        <li>Ask an agent for a small docs change and review the diff. <strong>Approve</strong> commits straight to <code>main</code> and Netlify redeploys the live app for everyone, so pick a change you are happy to publish. Console agents can't change the scoring code (<code>src/scoring/</code>) or test files. Those changes go through a pull request on GitHub instead.</li>
       </ul>
     </li>
     <li>

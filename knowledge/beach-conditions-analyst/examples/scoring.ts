@@ -12,6 +12,9 @@ export type HourOut = { time: string; score: number; gated: string | null; sub: 
 
 export const WEIGHTS: Record<Factor, number> = { rain: 25, waves: 20, wind: 15, air: 15, sun: 10, water: 10, uv: 5 };
 const STORM = new Set([95, 96, 99]);
+/** Comfort caps (heuristic, docs/01 "Comfort caps"; mirrors src/scoring/score.ts). Comfort limits only, not a rip-current proxy (D2). */
+export const CAP_CORE_AT_ZERO = 49;   // worst of rain/waves/wind/air at 0 -> hour <= 49 ("poor")
+export const CAP_SUN_AT_ZERO = 60;    // fully overcast -> hour <= 60 ("fair")
 
 const clamp = (x: number) => Math.max(0, Math.min(100, x));
 /** 100 at or below `good`, 0 at or above `bad`, linear between. */
@@ -34,25 +37,32 @@ export function scoreHour(h: HourIn, beach: Beach, prevHourStorm: boolean): Hour
   else if ((h.waveFt ?? 0) >= 6) gated = "Very rough sea";
   else if (h.gustMph >= 39) gated = "Gale-force gusts";
 
-  const sub: Partial<Record<Factor, number>> = {
-    rain: Math.min(rampDown(h.rainPct, 10, 70), rampDown(h.rainIn, 0, 0.1)),
-    wind: Math.min(band(h.windMph, -20, 4, 12, 25) /* calm still scores 83+ */, rampDown(h.gustMph, 18, 35)),
-    air: band(h.feelsF, 65, 78, 90, 103),
-    sun: rampDown(h.cloudPct, 50, 100),
-    uv: rampDown(h.uv, 7, 11),
-  };
-  if (h.waveFt !== undefined) {
+  // A factor with a missing or NaN input is skipped (weights re-normalise), never scored as the worst case.
+  const ok = Number.isFinite;
+  const sub: Partial<Record<Factor, number>> = {};
+  if (ok(h.rainPct) || ok(h.rainIn))
+    sub.rain = Math.min(ok(h.rainPct) ? rampDown(h.rainPct, 10, 70) : 100, ok(h.rainIn) ? rampDown(h.rainIn, 0, 0.1) : 100);
+  if (ok(h.windMph) || ok(h.gustMph))
+    sub.wind = Math.min(ok(h.windMph) ? band(h.windMph, -20, 4, 12, 25) /* calm still scores 83+ */ : 100, ok(h.gustMph) ? rampDown(h.gustMph, 18, 35) : 100);
+  if (ok(h.feelsF)) sub.air = band(h.feelsF, 65, 78, 90, 103);
+  if (ok(h.cloudPct)) sub.sun = rampDown(h.cloudPct, 50, 100);
+  if (ok(h.uv)) sub.uv = rampDown(h.uv, 7, 11);
+  if (h.waveFt !== undefined && ok(h.waveFt)) {
     let w = rampDown(h.waveFt, 2, 5);
     if (h.waveFt >= 1.5 && (h.wavePeriodS ?? 99) < 6) w -= 15;                 // short-period chop
-    if (h.windMph >= 10 && isOnshore(h.windFromDeg, beach.facesDeg)) w -= 10;  // onshore wind adds chop
+    if (h.windMph >= 10 && ok(h.windFromDeg) && isOnshore(h.windFromDeg, beach.facesDeg)) w -= 10;  // onshore wind adds chop
     sub.waves = clamp(w);
   }
-  if (h.sstF !== undefined) sub.water = band(h.sstF, 68, 78, 86, 95);
+  if (h.sstF !== undefined && ok(h.sstF)) sub.water = band(h.sstF, 68, 78, 86, 95);
 
   // Weighted mean over the factors we have (re-normalised when marine data is missing).
   let sum = 0, wsum = 0;
   for (const [f, v] of Object.entries(sub) as [Factor, number][]) { sum += v * WEIGHTS[f]; wsum += WEIGHTS[f]; }
-  const score = gated ? 0 : Math.round(sum / wsum);
+  // Comfort caps: a weighted mean lets one bad factor hide behind good ones; the lower cap wins.
+  const core = Math.min(sub.rain ?? 100, sub.waves ?? 100, sub.wind ?? 100, sub.air ?? 100);
+  const cap = Math.min(CAP_CORE_AT_ZERO + (100 - CAP_CORE_AT_ZERO) * (core / 100),
+    CAP_SUN_AT_ZERO + (100 - CAP_SUN_AT_ZERO) * ((sub.sun ?? 100) / 100));
+  const score = gated || wsum === 0 ? 0 : Math.round(Math.min(sum / wsum, cap));
   return { time: h.time, score, gated, sub };
 }
 
