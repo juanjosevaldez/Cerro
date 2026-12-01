@@ -1,6 +1,6 @@
 // Claude prices and per-day quotas (rate-limits-cost-control skill). Verify prices when changing models.
 import { config } from "./env.ts";
-import { increment, store } from "./store.ts";
+import { increment, store, type KV } from "./store.ts";
 
 /** USD per million tokens [input, output] (docs/04 §4.2, knowledge models table read 2026-12-01). */
 export const PRICES: Record<string, [number, number]> = {
@@ -59,11 +59,36 @@ export async function checkChatQuota(userId: string): Promise<string | null> {
   return null;
 }
 
-/** Adds to the site-wide daily USD counter and the user's daily token counter. */
+/** Spend counters are hot (every chat writes them), so retry harder than `increment`, with jitter (m4). */
+const SPEND_RETRIES = 8;
+const jitter = () => new Promise((r) => setTimeout(r, 20 + Math.random() * 80));   // 20-100 ms
+
+async function bump(kv: KV, key: string, by: number): Promise<void> {
+  for (let i = 0; i < SPEND_RETRIES; i++) {
+    const cur = await kv.get<number>(key);
+    const next = (cur?.data ?? 0) + by;
+    const ok = cur ? await kv.set(key, next, { onlyIfMatch: cur.etag }) : await kv.set(key, next, { onlyIfNew: true });
+    if (ok !== null) return;
+    if (i < SPEND_RETRIES - 1) await jitter();
+  }
+  throw new Error("counter contention");
+}
+
+/**
+ * Adds to the site-wide daily USD counter and the user's daily token counter. The two are independent:
+ * a failure on one never skips the other. Never throws; a lost increment is logged with numbers only.
+ */
 export async function recordSpend(usd: number, userId?: string, tokens = 0): Promise<void> {
   const kv = store("ratelimit");
-  if (usd > 0) await increment(kv, `spend-microusd/${dayKey()}`, Math.ceil(usd * 1_000_000));
-  if (userId && tokens > 0) await increment(kv, `tokens/${userId}/${dayKey()}`, tokens);
+  const usdMicros = usd > 0 ? Math.ceil(usd * 1_000_000) : 0;
+  let failed = false;
+  if (usdMicros > 0) {
+    try { await bump(kv, `spend-microusd/${dayKey()}`, usdMicros); } catch { failed = true; }
+  }
+  if (userId && tokens > 0) {
+    try { await bump(kv, `tokens/${userId}/${dayKey()}`, tokens); } catch { failed = true; }
+  }
+  if (failed) console.error("spend not recorded", { usdMicros, tokens });
 }
 
 export async function takeProposalSlot(): Promise<boolean> {

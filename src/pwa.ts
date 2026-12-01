@@ -59,6 +59,12 @@ export function setupInstallHint(): { onEngaged(): void } {
   if (heading) heading.textContent = t("install.heading");
   if (dismiss) dismiss.textContent = t("button.dismiss");
   if (button) button.textContent = t("button.install");
+  /** Hide the card and move focus to the page, so it doesn't land on a hidden control (WCAG 2.4.3). */
+  const hideCard = () => {
+    if (card) card.hidden = true;
+    const target = document.getElementById("beach") ?? document.getElementById("main");
+    if (target) { if (target.id === "main") target.tabIndex = -1; target.focus(); }
+  };
   let deferred: BeforeInstallPromptEvent | null = null;
   let engaged = false;
   const dismissed = () => { try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; } };
@@ -72,11 +78,11 @@ export function setupInstallHint(): { onEngaged(): void } {
     if (!deferred) return;
     await deferred.prompt();
     await deferred.userChoice.catch(() => undefined);
-    deferred = null; if (card) card.hidden = true;
+    deferred = null; hideCard();
   });
   document.getElementById("install-dismiss")?.addEventListener("click", () => {
     try { localStorage.setItem(DISMISS_KEY, "1"); } catch { /* ignore */ }
-    if (card) card.hidden = true;
+    hideCard();
   });
   window.addEventListener("appinstalled", () => { if (card) card.hidden = true; });
   return { onEngaged() { engaged = true; show(); } };

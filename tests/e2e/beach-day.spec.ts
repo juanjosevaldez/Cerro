@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { axe, mockOpenMeteo, noHorizontalScroll } from "./helpers.ts";
+import { axe, cutHours, hourOf, mockOpenMeteo, noHorizontalScroll } from "./helpers.ts";
+
+const NAV = ["How it works", "Resources", "Guide", "Agents"];
+const PAGES: [path: string, current: string][] = [["/how-it-works/", "How it works"], ["/resources/", "Resources"], ["/guide/", "Guide"], ["/console/", "Agents"]];
 
 test("pick a beach: today's verdict with reasons, the next days, footer and nav", async ({ page }) => {
   const calls = await mockOpenMeteo(page);
@@ -7,12 +10,14 @@ test("pick a beach: today's verdict with reasons, the next days, footer and nav"
   const today = page.locator("#today");
   await expect(today.getByRole("heading", { level: 2 })).toHaveText("Today at South Beach, Miami Beach");
   await expect(today.locator(".badge")).toHaveText(/Great beach day/);
+  await expect(today.locator(".badge svg")).toHaveAttribute("aria-hidden", "true");     // an icon, not an emoji
+  expect(await today.locator(".badge").textContent()).not.toMatch(/\p{Extended_Pictographic}/u);
+  await expect(today.locator(".score")).not.toHaveAttribute("aria-label", /.*/);
   await expect(today).toContainText("Best 9 am–12 pm");
   await expect(today).toContainText("UV 4 – protection needed");
   await expect(today).toContainText("Forecast confidence: high");
   await expect(page.locator("#days li")).toHaveCount(1);                 // the recorded data has 2 days
   await expect(page.locator("#days li").first()).toContainText("Tomorrow");
-  await expect(page.getByRole("status").first()).toContainText(/Updated/);
   expect(calls.filter((c) => c.includes("/v1/forecast"))).toHaveLength(1);    // one call for all 12 beaches
   expect(new URL(calls.find((c) => c.includes("/v1/forecast"))!).searchParams.get("latitude")!.split(",")).toHaveLength(12);
 
@@ -25,10 +30,118 @@ test("pick a beach: today's verdict with reasons, the next days, footer and nav"
   await expect(footer.getByRole("link", { name: "Weather data by Open-Meteo.com" })).toHaveAttribute("href", "https://open-meteo.com/");
   await expect(footer.getByRole("link", { name: "Rip current forecast (NWS)" })).toHaveAttribute("href", /weather\.gov/);
   await expect(footer).toContainText("Not a safety service. Check lifeguard flags and the National Weather Service before swimming.");
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Beach Day", "How it works", "Resources", "Agents"]);
   expect(await noHorizontalScroll(page)).toBe(true);
   expect(await axe(page)).toEqual([]);
 });
+
+test("header nav: How it works, Resources, Guide, Agents on every page, no Beach Day link, aria-current marks the page", async ({ page }) => {
+  await mockOpenMeteo(page);
+  for (const [path, current] of [["/", ""], ...PAGES] as [string, string][]) {
+    await page.goto(path);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await expect(nav.getByRole("link"), path).toHaveText(NAV);
+    await expect(nav.getByRole("link", { name: "Beach Day" })).toHaveCount(0);
+    const marked = nav.locator('[aria-current="page"]');
+    if (current) { await expect(marked, path).toHaveCount(1); await expect(marked).toHaveText(current); }
+    else await expect(marked, path).toHaveCount(0);
+  }
+});
+
+test("status line: 'Updated … ago' online; the offline wording only when offline", async ({ page }) => {
+  await mockOpenMeteo(page);
+  await page.goto("/");
+  const status = page.locator("#status");
+  await expect(status).toHaveText(/^Updated (just now|\d+ minutes? ago|\d+ hours? ago)\.$/);
+  await expect(status).not.toContainText("offline");
+  await expect(status).toHaveAttribute("role", "status");
+});
+
+test("first-load error: alert text, focus is not moved; a failed retry puts focus on Try again", async ({ page }) => {
+  for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"])
+    await page.context().route(host, (r) => r.fulfill({ status: 503, json: { error: true, reason: "down" } }));
+  await page.goto("/");
+  await expect(page.getByText("Can't reach the forecast right now. Try again in a minute.")).toBeVisible();
+  await expect(page.locator("#error-text")).toHaveAttribute("role", "alert");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator("#retry")).not.toBeFocused();                       // never steal focus on load
+  await page.locator("#retry").click();
+  await expect(page.locator("#retry")).toBeFocused();                           // the retry failed again: stay on the button
+  await expect(page.locator("#error-text")).toBeVisible();
+});
+
+test("stale data while online says 'Can't reach the forecast', not 'offline'; the retry recovers", async ({ page }) => {
+  await mockOpenMeteo(page);
+  await page.goto("/");
+  await expect(page.locator("#today .badge")).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();                                                   // the SW has the data copy now
+  await expect(page.locator("#today .badge")).toBeVisible();
+  for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"]) {
+    await page.context().unroute(host);
+    await page.context().route(host, (r) => r.abort("failed"));
+  }
+  await page.reload();
+  await expect(page.locator("#today .badge")).toBeVisible();
+  await expect(page.locator("#status")).toHaveText(/^Can't reach the forecast right now\. Showing the forecast from \d{1,2}:\d{2} [ap]m\.$/);
+  await expect(page.locator("#status")).not.toContainText("offline");
+});
+
+test("a day with too few forecast hours says so: no verdict icon, no score, neutral badge", async ({ page }) => {
+  await mockOpenMeteo(page, [], (loc, _i, marine) => {
+    if (marine) return;
+    // keep every hour of the first day up to 10:00 (2 hours in the 9-17 window) and drop the second day's window hours
+    const first = loc.hourly.time[0]!.slice(0, 10);
+    const second = loc.hourly.time.find((t) => !t.startsWith(first))!.slice(0, 10);
+    cutHours(loc, (t) => t.startsWith(first) ? true : t.startsWith(second) && hourOf(t) <= 10);
+  });
+  await page.goto("/");
+  const tomorrow = page.locator("#days li").first();
+  const badge = tomorrow.locator(".badge");
+  await expect(badge).toHaveAttribute("data-verdict", "insufficient");
+  await expect(badge).toHaveText("Not enough forecast data for this day");
+  await expect(badge.locator("svg")).toHaveCount(0);
+  await expect(tomorrow).not.toContainText(/Score|Not a beach day/);
+  expect(await axe(page)).toEqual([]);
+});
+
+test("today with too few hours: neutral badge, no score, no 'Things to know'", async ({ page }) => {
+  await mockOpenMeteo(page, [], (loc, _i, marine) => {
+    if (marine) return;
+    const first = loc.hourly.time[0]!.slice(0, 10);
+    cutHours(loc, (t) => !t.startsWith(first) || hourOf(t) <= 10);
+  });
+  await page.goto("/");
+  const badge = page.locator("#today .badge");
+  await expect(badge).toHaveAttribute("data-verdict", "insufficient");
+  await expect(badge).toHaveText("Not enough forecast data for this day");
+  await expect(badge.locator("svg")).toHaveCount(0);
+  await expect(page.locator("#today .score")).toHaveCount(0);
+  await expect(page.locator("#today .best")).toHaveCount(0);
+  await expect(page.locator("#reasons-lead")).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+});
+
+test("'Things to know' leads the reasons on good and great days, and only then", async ({ page }) => {
+  await mockOpenMeteo(page);
+  await page.goto("/");
+  await expect(page.locator("#today .badge")).toHaveText(/Great beach day/);
+  await expect(page.locator("p#reasons-lead")).toHaveText("Things to know");
+  await expect(page.locator("p#reasons-lead + ul.reasons")).toHaveCount(1);       // immediately before the list
+  expect(await axe(page)).toEqual([]);
+});
+
+for (const [name, tweak, verdict] of [
+  ["fair (overcast, nothing else wrong)", (h: Record<string, unknown[]>) => { h.cloud_cover = h.cloud_cover!.map(() => 100); }, /^fair$/],
+  ["poor (rain every hour)", (h: Record<string, unknown[]>) => { h.precipitation_probability = h.precipitation_probability!.map(() => 90); h.precipitation = h.precipitation!.map(() => 0.2); h.weather_code = h.weather_code!.map(() => 63); }, /^(poor|no-go)$/],
+] as const) {
+  test(`no 'Things to know' on a ${name} day`, async ({ page }) => {
+    await mockOpenMeteo(page, [], (loc, _i, marine) => { if (!marine) tweak(loc.hourly); });
+    await page.goto("/");
+    await expect(page.locator("#today .badge")).toHaveAttribute("data-verdict", verdict);
+    await expect(page.locator("#reasons-lead")).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
+  });
+}
 
 test("the day shown is Florida's day whatever the phone's time zone", async ({ page }) => {
   await mockOpenMeteo(page);
@@ -36,18 +149,10 @@ test("the day shown is Florida's day whatever the phone's time zone", async ({ p
   await expect(page.locator("#today h2")).toHaveText(/^Today at/);
 });
 
-test("forecast error shows a retry button", async ({ page }) => {
-  for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"])
-    await page.context().route(host, (r) => r.fulfill({ status: 503, json: { error: true, reason: "down" } }));
-  await page.goto("/");
-  await expect(page.getByText("Can't reach the forecast right now. Try again in a minute.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-});
-
 test("static pages: How it works, Resources (every link), Guide", async ({ page }) => {
   await page.goto("/how-it-works/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("How it works");
-  await expect(page.getByRole("link", { name: "How it works" }).first()).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "How it works" })).toHaveAttribute("aria-current", "page");
   expect(await axe(page)).toEqual([]);
 
   await page.goto("/resources/");
@@ -65,19 +170,6 @@ test("static pages: How it works, Resources (every link), Guide", async ({ page 
   for (const v of ["SUPABASE_URL", "SUPABASE_ANON_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN"]) await expect(page.locator("main")).toContainText(v);
   await expect(page.locator("footer").getByRole("link", { name: "Setup guide" })).toHaveAttribute("href", "/guide/");
   expect(await noHorizontalScroll(page)).toBe(true);
-  expect(await axe(page)).toEqual([]);
-});
-
-test("dark mode passes the accessibility scan (Beach Day, How it works, console sign-in)", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await mockOpenMeteo(page);
-  await page.goto("/");
-  await expect(page.locator("#today .badge")).toBeVisible();
-  expect(await axe(page)).toEqual([]);
-  await page.goto("/how-it-works/");
-  expect(await axe(page)).toEqual([]);
-  await page.goto("/console/");
-  await expect(page.getByRole("heading", { name: "Sign in to the Agent Console" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
 

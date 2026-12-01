@@ -7,7 +7,7 @@ import { findAgent } from "../lib/agents-data.ts";
 import { parseChatBody, runChat, sseStream } from "../lib/chat.ts";
 import { checkChatQuota } from "../lib/cost.ts";
 
-export default async (req: Request, _context: Context) => {
+export default async (req: Request, context: Context) => {
   if (req.method !== "POST") return errors.methodNotAllowed();
   if (!originAllowed(req)) return errors.forbidden("bad_origin");
   const admin = await requireAdmin(req);
@@ -23,7 +23,12 @@ export default async (req: Request, _context: Context) => {
   const over = await checkChatQuota(admin.userId);
   if (over) return errors.tooMany(over);
 
-  const body = sseStream((send) => runChat({ agent, messages: parsed.messages, userId: admin.userId, send, signal: req.signal }));
+  // ReadableStream calls start() synchronously in its constructor, so `started.run` is set when sseStream returns.
+  // waitUntil keeps the function alive until runChat's finally has recorded spend, even if the browser
+  // disconnects mid-stream (m3).
+  const started: { run?: Promise<void> } = {};
+  const body = sseStream((send) => (started.run = runChat({ agent, messages: parsed.messages, userId: admin.userId, send, signal: req.signal })));
+  if (started.run) context.waitUntil?.(started.run.catch(() => undefined));
   return new Response(body, { headers: { ...SECURITY_HEADERS, "content-type": "text/event-stream; charset=utf-8", "x-accel-buffering": "no" } });
 };
 

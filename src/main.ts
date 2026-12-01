@@ -41,18 +41,18 @@ try { saved = localStorage.getItem(BEACH_KEY); } catch { /* private mode */ }
 const fromUrl = new URLSearchParams(location.search).get("beach");
 select.value = beaches.some((b) => b.id === fromUrl) ? fromUrl! : beaches.some((b) => b.id === saved) ? saved! : beaches[0]!.id;
 
-function render(): void {
-  if (!last) return;
+function render(): boolean {
+  if (!last) return false;
   const idx = beaches.findIndex((b) => b.id === select.value);
   const beach = beaches[idx];
   const weather = last.bundle.weather[idx];
-  if (!beach || !weather) { showError(t("state.error")); return; }
+  if (!beach || !weather) { showError(t("state.error")); return false; }
   const today = floridaToday();
   const days = toDays(weather, last.bundle.marine?.[idx]).filter((d) => d.date >= today);
   const results: DayResult[] = days.map((d, i) => scoreDay(d, beach, i));
-  if (!results.length) { showError(t("state.error")); return; }
+  if (!results.length) { showError(t("state.error")); return false; }
   const first = results[0];
-  if (!first) { showError(t("state.error")); return; }
+  if (!first) { showError(t("state.error")); return false; }
   renderToday(todaySection, first, beach.name, today);
   renderDays($("days"), results.slice(1), today);
   weekSection.hidden = results.length < 2;
@@ -61,7 +61,9 @@ function render(): void {
   status.textContent = !navigator.onLine ? t("state.offline", { time })
     : last.stale ? t("state.stale", { time })
     : t("state.updated", { ago: agoText(age) });
+  errorBox.hidden = true;   // a successful render clears an earlier error
   install.onEngaged();
+  return true;
 }
 
 function showError(msg: string, focusRetry = false): void {
@@ -75,11 +77,10 @@ function showError(msg: string, focusRetry = false): void {
 }
 
 async function load(force = false, userAction = false): Promise<void> {
-  errorBox.hidden = true;
-  status.textContent = t("state.loading");
+  status.textContent = t("state.loading");   // #error stays visible during a retry so focus on Try again isn't lost
   try {
     last = await loadForecast(beaches, { force });
-    render();
+    if (render() && userAction) $("today-title").focus();
   } catch {
     showError(t("state.error"), userAction);
   }
@@ -90,7 +91,8 @@ select.addEventListener("change", () => {
   render();
 });
 $("retry").addEventListener("click", () => void load(true, true));
-window.addEventListener("online", () => void load());
+window.addEventListener("online", () => { render(); void load(); });
+window.addEventListener("offline", () => render());
 
 registerServiceWorker();
 setupNavFocus();

@@ -54,7 +54,9 @@ export async function startMocks(port = 54321) {
   // ---- GitHub in-memory repo ----
   const DISK = Symbol("disk");
   const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
-  const gh = { head: "c0000001", n: 1, commits: new Map(), trees: new Map(), lastMessage: null };
+  // applyThenStatus: when set, the next ref update is APPLIED and then answered with this status (e.g. 502),
+  // to simulate GitHub moving main while the response is lost. One-shot.
+  const gh = { head: "c0000001", n: 1, commits: new Map(), trees: new Map(), lastMessage: null, applyThenStatus: null };
   gh.trees.set("t0000001", new Map(tracked.map((p) => [p, DISK])));
   gh.commits.set("c0000001", { tree: "t0000001", parents: [], message: "initial" });
   const content = (tree, p) => { const v = gh.trees.get(tree)?.get(p); if (v === undefined) return undefined; return v === DISK ? (existsSync(join(root, p)) ? readFileSync(join(root, p), "utf8") : "") : v; };
@@ -196,7 +198,8 @@ export async function startMocks(port = 54321) {
     // Mock control endpoints (tests only)
     if (p === "/__mock/anthropic/requests") return send(res, 200, anthropicRequests);
     if (p === "/__mock/github/state") return send(res, 200, { head: gh.head, message: gh.commits.get(gh.head).message, parents: gh.commits.get(gh.head).parents, readme: content(gh.commits.get(gh.head).tree, "docs/README.md") });
-    if (p === "/__mock/github/move-head" && req.method === "POST") return send(res, 200, { head: commitTree({ [body.path]: body.content }, "someone else's commit") });
+    if (p === "/__mock/github/move-head" && req.method === "POST") return send(res, 200, { head: commitTree({ [body.path]: body.content }, typeof body.message === "string" ? body.message : "someone else's commit") });
+    if (p === "/__mock/github/ref-update-applies-then" && req.method === "POST") { gh.applyThenStatus = Number(body?.status) || 502; return send(res, 200, { ok: true }); }
 
     // GitHub REST (one repo)
     const m = /^\/repos\/([^/]+\/[^/]+)(\/.*)$/.exec(p);
@@ -231,7 +234,9 @@ export async function startMocks(port = 54321) {
         const c = gh.commits.get(body.sha);
         if (!c) return send(res, 422, { message: "Object does not exist" });
         if (!body.force && c.parents[0] !== gh.head) return send(res, 422, { message: "Update is not a fast forward" });
-        gh.head = body.sha; return send(res, 200, { object: { sha: gh.head } });
+        gh.head = body.sha;
+        if (gh.applyThenStatus) { const status = gh.applyThenStatus; gh.applyThenStatus = null; return send(res, status, { message: "Server Error" }); }
+        return send(res, 200, { object: { sha: gh.head } });
       }
       return send(res, 404, { message: "Not Found" });
     }

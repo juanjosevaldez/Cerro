@@ -71,14 +71,15 @@ function fact(label: string, value: string): HTMLElement {
 export function renderToday(section: HTMLElement, r: DayResult, beachName: string, todayDate: string): void {
   const title = el("h2", { text: `${dayLabel(r.date, todayDate)} at ${beachName}` });
   title.id = "today-title";
+  title.tabIndex = -1;   // focus target after a successful retry
   const score = el("p", { className: "score" }, document.createTextNode(String(r.score)), el("span", { className: "visually-hidden", text: " out of 100" }));
   const none = r.insufficientData === true;
   const head = el("div", { className: "today-head" }, verdictBadge(r.verdict, none), ...(none ? [] : [score]));
-  const reasons = el("ul", { className: "reasons" }, ...(none ? [] : r.reasons.map((x) => el("li", { text: x }))));
+  const reasons = none ? null : el("ul", { className: "reasons" }, ...r.reasons.map((x) => el("li", { text: x })));
   // Lead-in only on good and great days. A <p> keeps the heading order valid (h1 > h2 only).
   const lead = !none && (r.verdict === "good" || r.verdict === "great") ? el("p", { className: "reasons-lead small muted", text: t("day.thingsToKnow") }) : null;
   if (lead) lead.id = "reasons-lead";
-  if (lead) reasons.setAttribute("aria-labelledby", "reasons-lead");
+  if (lead) reasons?.setAttribute("aria-labelledby", "reasons-lead");
   const hot = r.hours.length ? Math.round(Math.max(...r.hours.map((h) => h.feelsF))) : null;
   const facts = el("dl", { className: "facts" },
     fact("Waves", r.waveFtMax === null ? "No wave data" : `Up to ${r.waveFtMax} ft`),
@@ -89,10 +90,10 @@ export function renderToday(section: HTMLElement, r: DayResult, beachName: strin
     head,
     ...(none ? [] : [el("p", { className: "best", text: windowText(r) })]),
     ...(lead ? [lead] : []),
-    reasons,
+    ...(reasons ? [reasons] : []),
     el("p", { className: "small", text: r.uvAdvice }),
     facts,
-    el("p", { className: "small muted", text: t(`confidence.${r.confidence}` as CopyKey) }));
+    ...(none ? [] : [el("p", { className: "small muted", text: t(`confidence.${r.confidence}` as CopyKey) })]));
   section.replaceChildren(title, card);
   section.setAttribute("aria-labelledby", "today-title");
   section.removeAttribute("aria-busy");

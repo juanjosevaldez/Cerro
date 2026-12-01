@@ -57,8 +57,6 @@ export async function openProposal(page: Page, prompt = "propose something") {
   await page.getByRole("button", { name: "Send" }).click();
   await page.locator("#chat-log li.card").getByRole("button", { name: "Review changes" }).click();
   await expect(page.locator("#review")).toBeVisible();
-  const id = await page.evaluate(() => (document.getElementById("review-title")?.textContent ?? ""));
-  return { id };
 }
 
 /** Fulfil a route with a Server-Sent Events body. */

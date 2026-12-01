@@ -51,12 +51,13 @@ function clearInvalid(): void {
   for (const id of ["email", "password"]) { input(id).removeAttribute("aria-invalid"); input(id).removeAttribute("aria-describedby"); }
 }
 /** Show the form. `invalid` lists the fields to flag; focus moves to the first one. */
-function showSignin(error = "", invalid: string[] = []): void {
+function showSignin(error = "", invalid: string[] = [], focusEmail = false): void {
   app.hidden = true; $("not-admin").hidden = true; signin.hidden = false;
   $("signin-error").textContent = error;
   clearInvalid();
   for (const id of invalid) { input(id).setAttribute("aria-invalid", "true"); input(id).setAttribute("aria-describedby", "signin-error"); }
   if (invalid[0]) input(invalid[0]).focus();
+  else if (focusEmail) input("email").focus();   // reauth, expiry, sign-out: the control that had focus is gone (WCAG 2.4.3)
 }
 function setSigningIn(on: boolean): void {
   button("google").disabled = on;
@@ -66,8 +67,10 @@ function setSigningIn(on: boolean): void {
 function expireSession(message = t("console.signin.expired")): void {
   closeDialogs();
   session = null; say("");
-  showSignin(message);
+  showSignin(message, [], true);
 }
+/** Forget the "come back to this proposal" hint so a later sign-in doesn't reopen an old one. */
+function clearReturn(): void { try { sessionStorage.removeItem(RETURN_KEY); } catch { /* ignore */ } }
 
 async function start(): Promise<void> {
   registerServiceWorker();
@@ -128,9 +131,9 @@ $("google").addEventListener("click", async () => {
 
 $("signout").addEventListener("click", async () => {
   await supabase?.auth.signOut();
-  session = null; agents = []; histories.clear();
+  session = null; agents = []; histories.clear(); clearReturn();
   say(t("console.signedOut"));
-  showSignin();
+  showSignin("", [], true);
 });
 
 // ---------- agents ----------
@@ -153,21 +156,22 @@ let signoutOnly: HTMLButtonElement | null = null;
 /** Signed in but not a super_admin: a visible alert with one Sign out button (created once, removed after sign-out). */
 function showNotAdmin(): void {
   signin.hidden = true; app.hidden = true;
-  $("not-admin-title").textContent = t("console.notAdmin.heading");
-  $("not-admin-text").textContent = t("console.notAdmin");
   if (!signoutOnly) {
     const b = el("button", t("console.signout"), "button secondary");
     b.type = "button";
     b.addEventListener("click", async () => {
       await supabase?.auth.signOut();
-      session = null; b.remove(); signoutOnly = null;
+      session = null; b.remove(); signoutOnly = null; clearReturn();
       say(t("console.signedOut"));
-      showSignin();
+      showSignin("", [], true);
     });
     signoutOnly = b;
     $("not-admin-actions").append(b);
   }
-  $("not-admin").hidden = false;
+  $("not-admin").hidden = false;                       // 1. show the section first
+  $("not-admin-text").textContent = t("console.notAdmin");   // 2. then set the alert text so it fires
+  $("not-admin-title").textContent = t("console.notAdmin.heading");
+  $("not-admin-title").focus();                        // 3. the submit button that had focus is hidden now
 }
 
 function renderAgents(): void {
@@ -208,11 +212,15 @@ function renderHistory(): void {
   log.replaceChildren(...msgs.map((m) => msgItem(m.role, m.content)));
 }
 
-function msgItem(role: string, text: string): HTMLLIElement {
-  const li = el("li", text, "msg");
+/** One chat line: a visually hidden speaker label (WCAG 1.3.1), then the text in its own span. */
+function msgItem(role: string, text: string, who = current?.displayName ?? ""): HTMLLIElement {
+  const li = el("li", undefined, "msg");
   li.dataset.role = role;
+  const prefix = role === "user" ? "You:" : role === "assistant" ? `${who}:` : "Note:";
+  li.append(el("span", `${prefix} `, "visually-hidden"), el("span", text, "msg-text"));
   return li;
 }
+const setMsgText = (li: HTMLElement, text: string): void => { const b = li.querySelector(".msg-text"); if (b) b.textContent = text; };
 
 async function sendMessage(text: string): Promise<void> {
   if (!current || busy) return;
@@ -234,13 +242,13 @@ async function sendMessage(text: string): Promise<void> {
   try {
     await postSse("/api/agents/chat", session?.access_token ?? "", { agent: agent.name, messages: history.slice(-20) }, {
       onEvent(event, data) {
-        if (event === "text" && typeof data?.delta === "string") { full += data.delta; answer.textContent = full; }
+        if (event === "text" && typeof data?.delta === "string") { full += data.delta; setMsgText(answer, full); }
         else if (event === "discard") {
           // The withdrawn text must not stay on screen or in the history.
-          full = ""; answer.textContent = "";
+          full = ""; setMsgText(answer, "");
           const note = t("console.chat.discarded");
           answer.before(msgItem("tool", note));
-          live.textContent = note; announced = true;
+          live.textContent = note; announced = true;   // no answer follows a withdrawal, so "done" is never announced
         }
         else if (event === "continue") {
           const note = t("console.chat.continue");
@@ -250,7 +258,7 @@ async function sendMessage(text: string): Promise<void> {
         }
         else if (event === "tool" && typeof data?.status === "string") answer.before(msgItem("tool", data.status));
         else if (event === "proposal") log.append(proposalCard(data as ProposalView));
-        else if (event === "notice" && typeof data?.message === "string") log.append(msgItem("tool", data.message));
+        else if (event === "notice" && typeof data?.message === "string") { log.append(msgItem("tool", data.message)); live.textContent = data.message; }
         else if (event === "error" && typeof data?.message === "string") log.append(msgItem("tool", data.message));
       },
     });
@@ -278,10 +286,14 @@ $("chat-form").addEventListener("submit", (e) => {
   const text = box.value.trim();
   if (!text) return;
   box.value = "";
+  box.focus();   // Send is disabled while streaming; keep focus where typing continues
   void sendMessage(text);
 });
 $("chat-continue").textContent = t("console.chat.continueButton");
-$("chat-continue").addEventListener("click", () => void sendMessage("continue"));
+$("chat-continue").addEventListener("click", () => {
+  $("chat-input").focus();   // the Continue button is hidden by sendMessage: move focus first
+  void sendMessage("continue");
+});
 
 // ---------- proposals ----------
 function proposalCard(p: ProposalView): HTMLLIElement {
@@ -323,7 +335,7 @@ function showStatus(p: ProposalView): void {
   $("review-reload").hidden = true;
   if (p.status === "committed" && p.commitSha) showCommitted(p);
   else if (p.status === "stale") st.textContent = t("console.approve.stale", { files: p.staleFiles?.join(", ") || "main" });
-  else if (p.status === "approving") st.textContent = t("console.approve.inProgress");
+  else if (p.status === "approving") { st.textContent = t("console.approve.inProgress"); $("review-reload").hidden = false; }
   else if (p.status === "rejected") st.textContent = t("console.rejected");
   else if (p.status === "pending") st.textContent = "";
   else st.textContent = `Status: ${p.status}.`;
@@ -368,6 +380,7 @@ $("approve").addEventListener("click", () => {
   $("confirm-title").textContent = t("console.approve.title", { title: currentProposal.title });
   $("confirm-body").textContent = t("console.approve.body");
   dialog("confirm").showModal();   // #confirm-no has autofocus: Cancel is the default
+  $("confirm-no").focus();         // older Safari ignores autofocus inside <dialog>
 });
 $("confirm-no").addEventListener("click", () => dialog("confirm").close());
 $("confirm-yes").addEventListener("click", async () => {
@@ -388,20 +401,25 @@ $("confirm-yes").addEventListener("click", async () => {
       // Step-up: sign in again, come back to this proposal, and let the user press Approve (never auto-retry, D3).
       try { sessionStorage.setItem(RETURN_KEY, p.id); } catch { /* ignore */ }
       closeDialogs(); say("");
-      showSignin(t("console.approve.reauth"));
+      showSignin(t("console.approve.reauth"), [], true);
     } else if (res.status === 401) {
       expireSession();
-    } else if (res.status === 502 && body.error === "commit_unknown") {
-      // The GitHub commit may have landed: same as a lost connection. Read the real status; never allow a blind retry.
+    } else if (res.status === 409 && body.error === "already_handled") {
+      // Another tab or an earlier click owns it. Show the real status (SHA if committed); if still approving, offer Reload.
+      st.textContent = t("console.approve.inProgress");
+      await reloadProposal(p.id, t("console.approve.inProgress"), t("console.approve.inProgress"));
+    } else if (res.status >= 500 && !(typeof body.error === "string" && NOTHING_HAPPENED.has(body.error))) {
+      // 504, a gateway page, commit_unknown or any 5xx we can't name: the commit may have landed. Never claim "main is unchanged".
       st.textContent = t("console.approve.unknown");
       await reloadProposal(p.id);
-    } else if (res.status === 409 && body.error === "already_handled") {
-      st.textContent = t("console.approve.inProgress");
-    } else if (body.proposal?.status === "stale") {
-      st.textContent = t("console.approve.stale", { files: body.proposal.staleFiles?.join(", ") || "main" });
+    } else if (body.proposal) {
+      // stale, not_pending, ...: the server sent the real state.
+      currentProposal = body.proposal;
+      showStatus(body.proposal);
     } else {
+      // 400, 403, 429, 410, 422 or a known "rejected before GitHub" code: nothing happened. Re-read; Approve and Reject come back if still pending.
       st.textContent = t("console.approve.failed");
-      if (res.status === 502) setActions(true);
+      await reloadProposal(p.id, t("console.approve.failed"));
     }
   } catch {
     // Lost the connection: the commit may have happened. Say so, then read the real status before allowing a retry.
@@ -409,8 +427,10 @@ $("confirm-yes").addEventListener("click", async () => {
     await reloadProposal(p.id);
   } finally { yes.disabled = false; }
 });
-/** Re-read the proposal after a lost connection. If that fails too, offer "Reload proposal" instead of leaving the buttons disabled. */
-async function reloadProposal(id: string): Promise<void> {
+/** Server error codes that mean GitHub was not changed (commit_failed: the server reset the claim). */
+const NOTHING_HAPPENED = new Set(["commit_failed"]);
+/** Re-read the proposal. If that fails too, offer "Reload proposal" instead of leaving the buttons disabled. */
+async function reloadProposal(id: string, unreachableText = t("console.approve.unknown"), pendingText = t("console.approve.failed")): Promise<void> {
   const st = $("review-status");
   const reload = button("review-reload");
   reload.disabled = true;
@@ -419,11 +439,11 @@ async function reloadProposal(id: string): Promise<void> {
   if (fresh) {
     currentProposal = fresh;
     showStatus(fresh);   // hides the Reload button
-    if (fresh.status === "pending") st.textContent = t("console.approve.failed");
+    if (fresh.status === "pending") st.textContent = pendingText;
   } else if (!signin.hidden) {
     reload.hidden = true;   // session expired: the sign-in form is showing
   } else {
-    st.textContent = t("console.approve.unknown");
+    st.textContent = unreachableText;
     reload.hidden = false;
     if (dialog("review").open) reload.focus();
   }
