@@ -18,14 +18,10 @@ Patterns:
 - Validate method, content type and body size first; return 4xx early.
 - **Chat (streaming):**
   - Return a `ReadableStream` as SSE (`text/event-stream`, `cache-control: no-store`).
-  - Abort the upstream Claude call at about 50 s, persist partial state, and send a `continue` event so the client resumes.
+  - At about 50 s the server stops the Claude call and sends a `continue` SSE event; the browser shows a Continue button and the user sends "continue". There is **no server-side partial state** (ADR 0003).
   - Cap tool rounds at about 4.
-- **Long jobs (background):**
-  - The sync `/api/jobs/start` writes `jobs/{id}` (queued) to Blobs.
-  - It then POSTs `{ jobId }` to the background function with a `JOB_RUNNER_SECRET` header, which the background function checks.
-  - The background function loads the job, sets `running` plus `attempt`, appends progress events, and stores the result. Self-imposed budget ~13 min.
-  - Idempotent: if the status is already `done` or `failed`, exit.
-- Clients poll `GET /api/jobs/{id}` every 2–3 s.
+  - Each GitHub call has an 8 s timeout and passes the abort signal, so a slow GitHub can't use up the 60 s.
+- **Background jobs are deferred (ADR 0003).** If they return, the pattern is: the sync start function writes a queued job to Blobs and calls the background function (15 min, 202 to the caller, idempotent on `done`/`failed`, authenticated with `JOB_RUNNER_SECRET`); clients poll. Do not build it without an ADR update.
 - `context.waitUntil()` for audit logs after responding.
 - Never log secrets or full prompts. Log the request ID, agent, token counts and duration.
 - The older Lambda-compatibility docs say streaming is limited to 10 s. Use the modern API and verify 60 s on the first deploy.

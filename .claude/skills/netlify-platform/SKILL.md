@@ -14,6 +14,7 @@ Reference: `docs/03-architecture.md`. Plan: **Free** (decision D4).
 - Defaults: region `cmh` (US East); memory 1024 MB (fixed on Free).
 - Environment variables:
   - Names: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `AGENT_DAILY_BUDGET_USD`, plus public `SUPABASE_URL` and `SUPABASE_ANON_KEY` (D7; `scripts/postbuild.mjs` generates the CSP, with the Supabase host in `connect-src`, into `dist/_headers`). `JOB_RUNNER_SECRET` is not needed until background jobs exist.
+  - Vite reads `SUPABASE_URL` and `SUPABASE_ANON_KEY` at build time into the `define` constants `__SUPABASE_URL__` and `__SUPABASE_ANON_KEY__` (`src/console/globals.d.ts`); browser code does not use `import.meta.env`. `scripts/lint.mjs` fails the build on any `https://` host literal in `src/` other than the two Open-Meteo hosts (link-only `github.com` is allowed).
   - Mark secrets as secret. Free plan cannot choose scopes, so they are also visible to builds: never echo them.
   - **Changing a value needs a new deploy.**
 - **Custom headers in `netlify.toml` apply only to static files, not to function responses** (Netlify docs). Every function sets its own `content-security-policy`, `x-content-type-options`, `cache-control: no-store` and `referrer-policy`.

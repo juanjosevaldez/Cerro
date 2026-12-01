@@ -8,13 +8,20 @@ export function registerServiceWorker(): void {
     try {
       const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       const toast = document.getElementById("update-toast");
+      const region = document.getElementById("update-status");   // persistent live region, in the initial HTML
+      const toastText = document.getElementById("update-text");
+      const reloadButton = document.getElementById("update-reload");
       // Reload only after the user asked for the update. The first install also fires controllerchange
       // (clients.claim), and that must not reload the page under the user.
       let userAskedForUpdate = false;
       const showToast = (worker: ServiceWorker) => {
         if (!toast || !navigator.serviceWorker.controller) return;   // first install: nothing to update
+        if (toastText) toastText.textContent = t("update.available");
+        if (reloadButton) reloadButton.textContent = t("update.reload");
         toast.hidden = false;
-        document.getElementById("update-reload")?.addEventListener("click", () => {
+        // Inject the text after the region exists so screen readers announce it reliably.
+        if (region) region.textContent = t("update.available");
+        reloadButton?.addEventListener("click", () => {
           userAskedForUpdate = true;
           worker.postMessage({ type: "SKIP_WAITING" });
         }, { once: true });
@@ -47,12 +54,17 @@ export function setupInstallHint(): { onEngaged(): void } {
   const card = document.getElementById("install");
   const text = document.getElementById("install-text");
   const button = document.getElementById("install-button") as HTMLButtonElement | null;
+  const heading = document.getElementById("install-title");
+  const dismiss = document.getElementById("install-dismiss");
+  if (heading) heading.textContent = t("install.heading");
+  if (dismiss) dismiss.textContent = t("button.dismiss");
+  if (button) button.textContent = t("button.install");
   let deferred: BeforeInstallPromptEvent | null = null;
   let engaged = false;
   const dismissed = () => { try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; } };
   const show = () => {
     if (!card || !text || !engaged || isStandalone() || dismissed()) return;
-    if (deferred && button) { text.textContent = "Install Beach Day to open it from your home screen, even offline."; button.hidden = false; card.hidden = false; }
+    if (deferred && button) { text.textContent = t("install.android"); button.hidden = false; card.hidden = false; }
     else if (isIos()) { text.textContent = t("install.ios"); card.hidden = false; }
   };
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e as BeforeInstallPromptEvent; show(); });

@@ -30,6 +30,12 @@
 <h1>Agents</h1>
   <p id="console-status" class="status small muted" role="status" aria-live="polite"></p>
 
+  <section id="not-admin" class="card" hidden role="alert" aria-labelledby="not-admin-title">
+    <h2 id="not-admin-title">Admin access needed</h2>
+    <p id="not-admin-text"></p>
+    <div class="button-row" id="not-admin-actions"></div>
+  </section>
+
   <section id="signin" class="card" hidden aria-labelledby="signin-title">
     <h2 id="signin-title">Sign in to the Agent Console</h2>
     <p class="muted small">Only project admins can use the console.</p>
@@ -56,7 +62,7 @@
       <p id="chat-status" class="visually-hidden" role="status" aria-live="polite"></p>
       <form id="chat-form">
         <div class="field"><label for="chat-input" id="chat-label">Message</label><textarea id="chat-input" name="message" required maxlength="8000"></textarea></div>
-        <div class="button-row"><button type="submit" class="button" id="chat-send">Send</button></div>
+        <div class="button-row"><button type="submit" class="button" id="chat-send">Send</button><button type="button" class="button secondary" id="chat-continue" hidden>Continue</button></div>
       </form>
     </section>
   </section>
@@ -77,7 +83,7 @@
     <p id="confirm-body">This deploys to the live app for everyone. You can roll back from Netlify if needed.</p>
     <div class="button-row">
       <button type="button" class="button" id="confirm-yes">Commit and deploy</button>
-      <button type="button" class="button secondary" id="confirm-no">Cancel</button>
+      <button type="button" class="button secondary" id="confirm-no" autofocus>Cancel</button>
     </div>
   </dialog>
 </main>

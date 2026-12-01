@@ -11,6 +11,7 @@ user-invocable: false
 - Asymmetric projects: `jose` `jwtVerify(token, createRemoteJWKSet(<SUPABASE_URL>/auth/v1/.well-known/jwks.json), { issuer: <SUPABASE_URL>/auth/v1, audience: "authenticated", algorithms: ["ES256", "RS256"], requiredClaims: ["exp", "iat", "sub"] })`. HS256 projects: ask the Auth server, `GET /auth/v1/user` with `apikey` and `Authorization: Bearer`, and require the returned `id` to equal `sub`. No other `alg` (no `none`, no `EdDSA`). Details: `knowledge/security-engineer/docs/supabase-auth-jwt-verification.md`.
 - `SUPABASE_URL` must be an https origin with no path (`netlify/lib/env.ts`); the issuer is built from it.
 - Authorize with `app_metadata.role === "super_admin"` only, and the token's `role === "authenticated"`, not anonymous. Never trust `user_metadata` (users can edit it). Fail closed: any error is 401/403; a config error is 503.
+- The browser gets the two Supabase values from the Vite `define` constants `__SUPABASE_URL__` and `__SUPABASE_ANON_KEY__` (`src/console/globals.d.ts`, `src/console/main.ts`), not from `import.meta.env`. `scripts/lint.mjs` fails the build on any `https://` host literal in `src/` other than the two Open-Meteo hosts (link-only `github.com` URLs are allowed).
 - No service-role key. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are public. No `CONSOLE_PASSWORD_HASH`, no `SESSION_SECRET`, no `/api/auth/login`.
 - A role change takes effect when the token refreshes.
 

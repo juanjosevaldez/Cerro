@@ -1,6 +1,6 @@
 ---
 name: netlify-blobs
-description: "Netlify Blobs usage for Beach Day: store layout, strong consistency, conditional writes, key design and limits. Use when reading or writing sessions, rate-limit counters, jobs, proposals or audit entries."
+description: "Netlify Blobs usage for Beach Day: store layout, strong consistency, conditional writes, key design and limits. Use when reading or writing rate-limit counters, proposals or audit entries."
 user-invocable: false
 ---
 
@@ -8,18 +8,20 @@ user-invocable: false
 
 Package `@netlify/blobs`. Use `getStore({ name, consistency: "strong" })` (site-wide, survives deploys). The default is eventual consistency (up to 60 s), which is wrong for state.
 
-## Stores and keys
+## Stores and keys (ADR 0004; `netlify/lib/store.ts`, closed type `StoreName = "ratelimit" | "proposals" | "audit"`)
 | Store | Key | Value |
 |---|---|---|
-| `sessions` | `s/{sessionId}` | `{ createdAt, expiresAt, ipHash }` (chat sessions only since D7; sign-in is Supabase's. Reference the user by `sub`; never store the JWT) |
-| `ratelimit` | `{scope}/{yyyy-mm-dd}/{subject}` | counters, token and USD totals |
-| `jobs` | `j/{jobId}` | `{ status, attempt, input, events[], result }` |
-| `proposals` | `p/{proposalId}` | `{ agent, title, files[], baseCommitSha, status, createdAt, sessionId }` |
-| `audit` | `a/{yyyy-mm-dd}/{ts}-{id}` | append-only log of approvals and commits (with the Supabase `sub` and email of the approver) |
+| `ratelimit` | `chats/{sub}/{day}`, `tokens/{sub}/{day}`, `spend-microusd/{day}`, `proposals/{day}` (UTC `yyyy-mm-dd`) | integer counters (`increment()` retries up to 5 times) |
+| `proposals` | `p_{uuid}` | `{ agent, title, summary, files[] (before/after), baseCommitSha, status, createdAt, createdBy, approvingAt }`; `createdBy` = Supabase `sub` |
+| `audit` | `{ISO timestamp}-{8hex}` | `{ event, id, agent?, by, sha? }`; `by` = Supabase `sub` only, **no email** |
+| `sessions` | not used (ADR 0003/0004) | Supabase owns sign-in; chat history is client-side |
+| `jobs` | not used (ADR 0003/0004) | background jobs are deferred |
+
+Add a store to `StoreName` only together with an ADR update. Never open a store with `getStore` directly: use `store(name)`.
 
 ## Rules
 - Status changes use compare-and-set: `getWithMetadata` → `setJSON(key, value, { onlyIfMatch: etag })`. Retry on a mismatch; never blind-overwrite. Create with `onlyIfNew`.
 - Limits: key ≤ 600 bytes, metadata ≤ 2 KB, store name ≤ 64 bytes.
-- No secrets or raw tokens in Blobs. Hash IPs.
-- Proposals expire after 24 h; jobs after 7 days. Clean up lazily on read.
+- No secrets, JWTs, emails or IPs in Blobs: no IPs are stored. Users are identified by the Supabase `sub` only.
+- Proposals expire logically after 24 h, checked at approve time. Nothing is deleted yet (audit grows; volume is tiny). Stuck `approving` proposals: see ADR 0004 follow-up.
 - Tests run against the Netlify CLI or an in-memory fake with the same interface.

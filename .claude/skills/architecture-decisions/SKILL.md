@@ -6,12 +6,12 @@ user-invocable: false
 
 # Architecture and decision records
 
-Fixed context: `docs/decisions.md` (D1–D6) and `docs/03-architecture.md`.
+Fixed context: `docs/decisions.md` (D1–D7) and `docs/03-architecture.md`.
 
 ## The shape
 - Static front end (Vite build in `dist/`) does the beach-day work in the browser: calls Open-Meteo directly and scores locally with pure functions.
-- Netlify Functions (`netlify/functions/*.mts`, TypeScript) exist only for the Agent Console: auth, agent list, chat (streaming), jobs (background), proposals, approve → GitHub.
-- State: Netlify Blobs stores `sessions`, `ratelimit`, `jobs`, `proposals`, `audit` (strong consistency).
+- Netlify Functions (`netlify/functions/*.mts`, TypeScript) exist only for the Agent Console: Supabase-verified auth (D7), agent list, chat (bounded streaming), proposals, approve → GitHub. Background jobs are deferred (ADR 0003).
+- State: Netlify Blobs stores `ratelimit`, `proposals`, `audit` only, strong consistency, compare-and-set (ADR 0004). No `sessions` (Supabase owns sign-in) and no `jobs` (ADR 0003).
 - No other servers, databases or third-party backends (D1). Anything that needs one must go to the project lead.
 
 ## Module boundaries
@@ -20,9 +20,11 @@ Fixed context: `docs/decisions.md` (D1–D6) and `docs/03-architecture.md`.
 - `netlify/lib/` shared server code (auth, rate limit, allow-list, github, anthropic). Functions stay thin.
 - Browser code never imports from `netlify/`.
 
+Accepted ADRs: 0001 vanilla TypeScript and Vite; 0002 Supabase auth for the console; 0003 bounded streaming chat, no background jobs; 0004 Blobs state layout.
+
 ## ADRs
 Write `docs/adr/NNNN-title.md` for any choice that is hard to reverse (framework, storage layout, API contract, auth scheme). Sections: Context, Decision, Alternatives, Consequences, Status. Link it from `docs/decisions.md` if the project lead approved it.
 
 ## Review checklist
-- Does it respect D1–D6? Does it add a server, a secret in the browser, or a new external host? (CSP `connect-src` must be updated deliberately.)
-- Is the contract typed and tested? Is the function within 60 s (sync/stream) or 15 min (background)?
+- Does it respect D1–D7? Does it add a server, a secret in the browser, or a new external host? (CSP `connect-src` must be updated deliberately.)
+- Is the contract typed and tested? Is the function within 60 s (sync/stream)? Chat stops itself at about 50 s (ADR 0003).

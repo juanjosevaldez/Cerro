@@ -10,9 +10,9 @@ Source: https://open-meteo.com/en/docs (read 2026-12-01)
 |---|---|---|
 | `latitude`, `longitude` | comma-separated lists for several beaches | "To return data for multiple locations the JSON output changes to a list of structures." |
 | `hourly` | `temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index,is_day` | comma-separated variable names |
-| `daily` | `sunrise,sunset,uv_index_max,precipitation_probability_max,wind_gusts_10m_max,weather_code` | "If daily weather variables are specified, parameter timezone is required." |
+| `daily` | **App requests exactly `sunrise,sunset,uv_index_max`** (`DAILY_WEATHER` in `src/api/`; the recorded fixtures contain these three plus `time`). Other daily variables exist (list below) but are not requested. | "If daily weather variables are specified, parameter timezone is required." |
 | `timezone` | `America/New_York` | `auto` "resolves the time zone from the coordinates"; for several coordinates a comma-separated list of zones is allowed |
-| `forecast_days` | `7` | allowed range **0–16** (the API rejects 20 with HTTP 400; see the recorded error fixture) |
+| `forecast_days` | `7` by default; the app accepts integers **1–16** and throws a `RangeError` otherwise (marine: 1–8) | API range is **0–16** (the API rejects 20 with HTTP 400; see the recorded error fixture) |
 | `temperature_unit` | `fahrenheit` | default celsius |
 | `wind_speed_unit` | `mph` | default km/h |
 | `precipitation_unit` | `inch` | default mm |
