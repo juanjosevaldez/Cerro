@@ -51,15 +51,30 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
 });
 
+const DATA_MAX_AGE_MS = 30 * 60 * 1000;   // fallback copies older than this are not served
+
+// Stored copies carry x-bd-cached-at. A fallback copy is returned with x-bd-stale: 1 so the page can label it.
 async function networkFirst(request) {
   const cache = await caches.open(DATA);
   try {
     const res = await fetch(request);
-    if (res.ok) await cache.put(request, res.clone());
+    if (res.ok) {
+      const headers = new Headers(res.headers);
+      headers.set("x-bd-cached-at", String(Date.now()));
+      await cache.put(request, new Response(await res.clone().blob(), { status: res.status, statusText: res.statusText, headers }));
+    }
     return res;
   } catch {
     const hit = await cache.match(request);
-    if (hit) return hit;
+    if (hit) {
+      const at = Number(hit.headers.get("x-bd-cached-at") || 0);
+      if (Date.now() - at <= DATA_MAX_AGE_MS) {
+        const headers = new Headers(hit.headers);
+        headers.set("x-bd-stale", "1");
+        return new Response(await hit.blob(), { status: hit.status, statusText: hit.statusText, headers });
+      }
+      await cache.delete(request);
+    }
     return Response.error();
   }
 }

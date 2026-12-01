@@ -46,7 +46,9 @@ Set them in Netlify: **Project configuration → Environment variables**. Change
 
 Never set these in Netlify: `BEACHDAY_TEST_MODE`, `ANTHROPIC_BASE_URL`, `GITHUB_API_URL`. They exist only for local tests; the build fails if `BEACHDAY_TEST_MODE` is set on Netlify, and the functions ignore the URL overrides outside test mode. No Supabase service-role key is needed. Never prefix a secret with `VITE_`.
 
-`CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` from the original design are **not used**: Supabase replaced the password gate (D7).
+Netlify also provides `URL` and `DEPLOY_PRIME_URL` (read-only); the functions use them as the allowed `Origin`. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are inlined at build time, so after changing any variable trigger a new deploy (Deploys → Trigger deploy). The Free plan can't scope variables, so secrets are also visible to the build; no script prints the environment.
+
+`CONSOLE_PASSWORD_HASH`, `SESSION_SECRET` and `JOB_RUNNER_SECRET` from the original design are **not used**: Supabase replaced the password gate (D7). Background jobs are not built, so `JOB_RUNNER_SECRET` is not needed yet.
 
 ## Deploy to Netlify
 
