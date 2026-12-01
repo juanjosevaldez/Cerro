@@ -14,7 +14,12 @@ function token(): string {
   return t;
 }
 
-async function api<T = any>(path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: T }> {
+/** Per-request cap, so one slow GitHub call can't push a function past Netlify's 60 s stop. */
+export const GITHUB_TIMEOUT_MS = 8_000;
+type Init = { method?: string; body?: unknown; signal?: AbortSignal };
+
+async function api<T>(path: string, init: Init = {}): Promise<{ status: number; body: T }> {
+  const timeout = AbortSignal.timeout(GITHUB_TIMEOUT_MS);
   const res = await fetch(`${config.githubApiUrl()}/repos/${config.githubRepo()}${path}`, {
     method: init.method ?? "GET",
     headers: {
@@ -25,35 +30,56 @@ async function api<T = any>(path: string, init: { method?: string; body?: unknow
       ...(init.body ? { "content-type": "application/json" } : {}),
     },
     body: init.body ? JSON.stringify(init.body) : undefined,
+    signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+    redirect: "error",
   });
   const body = (await res.json().catch(() => ({}))) as T;
   return { status: res.status, body };
 }
 
-async function ok<T = any>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+async function ok<T>(path: string, init?: Init): Promise<T> {
   const r = await api<T>(path, init);
   if (r.status >= 300) throw new GitHubError(r.status, `GitHub ${init?.method ?? "GET"} ${path.split("?")[0]} -> ${r.status}`);
   return r.body;
 }
 
-export async function headSha(branch = config.githubBranch()): Promise<string> {
-  const b = await ok<{ object: { sha: string } }>(`/git/ref/heads/${branch}`);
+export async function headSha(branch = config.githubBranch(), signal?: AbortSignal): Promise<string> {
+  const b = await ok<{ object: { sha: string } }>(`/git/ref/heads/${branch}`, { signal });
   return b.object.sha;
 }
 
 /** File text at a commit, or null when it doesn't exist. Files over 1 MB are not supported. */
-export async function readFileAt(path: string, ref: string): Promise<string | null> {
-  const r = await api<{ content?: string; encoding?: string; type?: string; size?: number }>(`/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`);
+export async function readFileAt(path: string, ref: string, signal?: AbortSignal): Promise<string | null> {
+  const r = await api<{ content?: string; encoding?: string; type?: string; size?: number }>(`/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, { signal });
   if (r.status === 404) return null;
   if (r.status >= 300) throw new GitHubError(r.status, `GitHub contents -> ${r.status}`);
   if (r.body.type !== "file" || r.body.encoding !== "base64" || typeof r.body.content !== "string") throw new GitHubError(422, "not a regular file");
   return Buffer.from(r.body.content, "base64").toString("utf8");
 }
 
-export async function listFiles(prefix: string, ref: string, max = 300): Promise<string[]> {
-  const commit = await ok<{ tree: { sha: string } }>(`/git/commits/${ref}`);
-  const tree = await ok<{ tree: { path: string; type: string }[]; truncated?: boolean }>(`/git/trees/${commit.tree.sha}?recursive=1`);
+export async function listFiles(prefix: string, ref: string, signal?: AbortSignal, max = 300): Promise<string[]> {
+  const commit = await ok<{ tree: { sha: string } }>(`/git/commits/${ref}`, { signal });
+  const tree = await ok<{ tree: { path: string; type: string }[]; truncated?: boolean }>(`/git/trees/${commit.tree.sha}?recursive=1`, { signal });
   return tree.tree.filter((e) => e.type === "blob" && e.path.startsWith(prefix)).map((e) => e.path).slice(0, max);
+}
+
+/**
+ * Stuck-approve recovery: walk first parents from the branch head back to `baseCommitSha` (at most
+ * `maxSteps` commits) looking for one whose message has the line `Proposal: <id>`. Approve commits are
+ * linear fast-forwards, so first parents are enough.
+ */
+export async function findProposalCommit(proposalId: string, baseCommitSha: string, maxSteps = 50): Promise<{ sha: string; url: string } | null> {
+  const repo = config.githubRepo();
+  let sha = await headSha();
+  const line = new RegExp(`^Proposal: ${proposalId.replace(/[^a-z0-9_-]/gi, "")}$`, "m");
+  for (let i = 0; i < maxSteps && sha !== baseCommitSha; i++) {
+    const c = await ok<{ sha: string; message?: string; html_url?: string; parents?: { sha: string }[] }>(`/git/commits/${sha}`);
+    if (typeof c.message === "string" && line.test(c.message)) return { sha, url: c.html_url ?? `https://github.com/${repo}/commit/${sha}` };
+    const parent = c.parents?.[0]?.sha;
+    if (!parent) break;
+    sha = parent;
+  }
+  return null;
 }
 
 export type CommitFile = { path: string; content: string | null; /** Text at baseCommitSha (null = did not exist). */ before: string | null };
@@ -85,7 +111,7 @@ export async function commitFiles(p: { baseCommitSha: string; message: string; f
         : { path: f.path, mode: "100644", type: "blob", content: f.content }),
     } });
     const commit = await ok<{ sha: string; html_url: string }>("/git/commits", { method: "POST", body: { message: p.message, tree: tree.sha, parents: [head] } });
-    const upd = await api(`/git/refs/heads/${branch}`, { method: "PATCH", body: { sha: commit.sha, force: false } });
+    const upd = await api<unknown>(`/git/refs/heads/${branch}`, { method: "PATCH", body: { sha: commit.sha, force: false } });
     if (upd.status === 200) return { status: "committed", sha: commit.sha, url: commit.html_url };
     if (upd.status !== 422 && upd.status !== 409) throw new GitHubError(upd.status, `GitHub update ref -> ${upd.status}`);
     // 422/409: main moved between our reads (not a fast-forward); try once more on the new head.
