@@ -10,7 +10,7 @@ This file covers the user problem, the Open-Meteo data we can get, and a scoring
 
 | Who | What they want | What the app must show |
 |---|---|---|
-| Local beachgoer | "Should I go today or Saturday?" | One verdict per day (Great / Good / Fair / Poor / No-go) plus the 2–3 reasons that drove it |
+| Local beachgoer | "Should I go today or Saturday?" | One verdict per day (Great / Good / Fair / Poor / No-go) plus up to 3 reasons that drove it |
 | Family with kids | Calm, warm water; avoid storms and strong sun | Waves, water temperature, UV, thunderstorm risk |
 | Visitor | Which beach near me is best this week | Compare beaches for the same day |
 | Swimmer / snorkeler | Flat water, light wind | Wave height and period, wind speed and gusts |

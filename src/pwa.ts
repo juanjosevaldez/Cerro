@@ -81,3 +81,10 @@ export function setupInstallHint(): { onEngaged(): void } {
   window.addEventListener("appinstalled", () => { if (card) card.hidden = true; });
   return { onEngaged() { engaged = true; show(); } };
 }
+
+/** The phone nav is one row that scrolls sideways: keep a keyboard-focused link fully in view. */
+export function setupNavFocus(): void {
+  for (const a of document.querySelectorAll<HTMLElement>(".nav a")) {
+    a.addEventListener("focus", () => a.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  }
+}

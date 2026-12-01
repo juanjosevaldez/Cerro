@@ -1,3 +1,4 @@
-// Static pages (How it works, Resources, Guide, Offline): only register the service worker.
-import { registerServiceWorker } from "../pwa.ts";
+// Static pages (How it works, Resources, Guide, Offline): register the service worker and keep focused nav links in view.
+import { registerServiceWorker, setupNavFocus } from "../pwa.ts";
 registerServiceWorker();
+setupNavFocus();

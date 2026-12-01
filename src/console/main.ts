@@ -1,7 +1,7 @@
 // Agents page (Agent Console): Supabase sign-in, agent list, streaming chat, diff review, Approve -> commit.
 // Every agent string is rendered with textContent. The server is the authority on the super_admin role.
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import { registerServiceWorker } from "../pwa.ts";
+import { registerServiceWorker, setupNavFocus } from "../pwa.ts";
 import { t } from "../copy.ts";
 import { postSse } from "./sse.ts";
 import { diffLines, diffStats, withContext } from "./diff.ts";
@@ -37,70 +37,136 @@ async function api(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(path, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) } });
 }
 
+const RETURN_KEY = "beachday.console.returnProposal";   // proposal id to reopen after a step-up sign-in (not a secret)
+const input = (id: string) => $<HTMLInputElement>(id);
+const dialog = (id: string) => $<HTMLDialogElement>(id);
+const button = (id: string) => $<HTMLButtonElement>(id);
+
+function closeDialogs(): void {
+  for (const id of ["confirm", "review"]) { const d = dialog(id); if (d.open) d.close(); }
+}
+
 // ---------- sign-in ----------
-function showSignin(error = ""): void {
-  app.hidden = true; signin.hidden = false;
+function clearInvalid(): void {
+  for (const id of ["email", "password"]) { input(id).removeAttribute("aria-invalid"); input(id).removeAttribute("aria-describedby"); }
+}
+/** Show the form. `invalid` lists the fields to flag; focus moves to the first one. */
+function showSignin(error = "", invalid: string[] = []): void {
+  app.hidden = true; $("not-admin").hidden = true; signin.hidden = false;
   $("signin-error").textContent = error;
+  clearInvalid();
+  for (const id of invalid) { input(id).setAttribute("aria-invalid", "true"); input(id).setAttribute("aria-describedby", "signin-error"); }
+  if (invalid[0]) input(invalid[0]).focus();
+}
+function setSigningIn(on: boolean): void {
+  button("google").disabled = on;
+  ($("signin-form").querySelector("button[type=submit]") as HTMLButtonElement).disabled = on;
+}
+/** The server said 401: close the dialogs and ask the user to sign in again. */
+function expireSession(message = t("console.signin.expired")): void {
+  closeDialogs();
+  session = null; say("");
+  showSignin(message);
 }
 
 async function start(): Promise<void> {
   registerServiceWorker();
+  setupNavFocus();
   if (!__SUPABASE_URL__ || !__SUPABASE_ANON_KEY__) { say(t("console.notConfigured")); return; }
   supabase = createClient(__SUPABASE_URL__, __SUPABASE_ANON_KEY__, {
-    auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    // sessionStorage keeps the token in this tab only (security-engineer, Vera).
+    auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.sessionStorage },
   });
   supabase.auth.onAuthStateChange((_event, s) => { session = s; });
   const { data } = await supabase.auth.getSession();
   session = data.session;
-  if (session) await loadAgents(); else showSignin();
+  if (session) { await loadAgents(); await reopenAfterReauth(); } else showSignin();
+}
+
+/** After a step-up sign-in, go back to the same proposal. The user presses Approve again; we never retry for them (D3). */
+async function reopenAfterReauth(): Promise<void> {
+  let id: string | null = null;
+  try { id = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); } catch { /* ignore */ }
+  if (id && !app.hidden) await openReview(id);
 }
 
 $("signin-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!supabase) return;
-  const email = ($("email") as HTMLInputElement).value.trim();
-  const password = ($("password") as HTMLInputElement).value;
-  if (!email || !password) { $("signin-error").textContent = "Enter your email and password."; return; }
-  say("Signing in…");
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data.session) { say(""); showSignin(t("console.signin.failed")); return; }
-  session = data.session;
-  ($("password") as HTMLInputElement).value = "";
-  await loadAgents();
+  const email = input("email").value.trim();
+  const password = input("password").value;
+  const missing = [...(email ? [] : ["email"]), ...(password ? [] : ["password"])];
+  if (missing.length) { showSignin(t("console.signin.missing"), missing); return; }
+  clearInvalid();
+  $("signin-error").textContent = "";
+  setSigningIn(true);
+  say(t("console.signin.working"));
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error || !data.session) { say(""); showSignin(t("console.signin.failed"), ["email", "password"]); return; }
+    session = data.session;
+    input("password").value = "";
+    await loadAgents();
+    await reopenAfterReauth();
+  } catch {
+    say(""); showSignin(t("console.signin.failed"), ["email", "password"]);
+  } finally { setSigningIn(false); }
 });
 
 $("google").addEventListener("click", async () => {
   if (!supabase) return;
-  await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/console/` } });
+  setSigningIn(true);
+  say(t("console.signin.working"));
+  try {
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/console/` } });
+    if (error) { say(""); showSignin(t("console.signin.googleFailed")); setSigningIn(false); }
+    // On success the browser leaves for Google; the buttons stay disabled until the page reloads.
+  } catch {
+    say(""); showSignin(t("console.signin.googleFailed")); setSigningIn(false);
+  }
 });
 
 $("signout").addEventListener("click", async () => {
   await supabase?.auth.signOut();
   session = null; agents = []; histories.clear();
-  say("Signed out.");
+  say(t("console.signedOut"));
   showSignin();
 });
 
 // ---------- agents ----------
 async function loadAgents(): Promise<void> {
-  say("Loading agents…");
-  const res = await api("/api/agents");
-  if (res.status === 401) { session = null; say(""); showSignin("Your sign-in has expired. Sign in again."); return; }
-  if (res.status === 403) { say(""); signin.hidden = true; app.hidden = true; say(t("console.notAdmin")); showSignoutOnly(); return; }
-  if (!res.ok) { say("The agent list couldn't load. Try again in a minute."); return; }
+  say(t("console.agents.loading"));
+  let res: Response;
+  try { res = await api("/api/agents"); } catch { say(t("console.agents.error")); return; }
+  if (res.status === 401) { expireSession(); return; }
+  if (res.status === 403) { say(""); showNotAdmin(); return; }
+  if (!res.ok) { say(t("console.agents.error")); return; }
   const body = (await res.json()) as { agents: Agent[]; user: { email: string | null } };
   agents = body.agents;
-  signin.hidden = true; app.hidden = false;
+  signin.hidden = true; $("not-admin").hidden = true; app.hidden = false;
   $("who").textContent = body.user.email ? `Signed in as ${body.user.email}` : "Signed in";
   renderAgents();
-  say(`${agents.length} agents.`);
+  say(agents.length ? t("console.agents.count", { n: agents.length }) : t("console.agents.empty"));
 }
 
-function showSignoutOnly(): void {
-  const b = el("button", t("console.signout"), "button secondary");
-  b.type = "button";
-  b.addEventListener("click", async () => { await supabase?.auth.signOut(); session = null; b.remove(); say(""); showSignin(); });
-  statusEl.after(b);
+let signoutOnly: HTMLButtonElement | null = null;
+/** Signed in but not a super_admin: a visible alert with one Sign out button (created once, removed after sign-out). */
+function showNotAdmin(): void {
+  signin.hidden = true; app.hidden = true;
+  $("not-admin-text").textContent = t("console.notAdmin");
+  if (!signoutOnly) {
+    const b = el("button", t("console.signout"), "button secondary");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      await supabase?.auth.signOut();
+      session = null; b.remove(); signoutOnly = null;
+      say(t("console.signedOut"));
+      showSignin();
+    });
+    signoutOnly = b;
+    $("not-admin-actions").append(b);
+  }
+  $("not-admin").hidden = false;
 }
 
 function renderAgents(): void {
@@ -147,48 +213,73 @@ function msgItem(role: string, text: string): HTMLLIElement {
   return li;
 }
 
-$("chat-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+async function sendMessage(text: string): Promise<void> {
   if (!current || busy) return;
-  const input = $("chat-input") as HTMLTextAreaElement;
-  const text = input.value.trim();
-  if (!text) return;
   const agent = current;
   const history = histories.get(agent.name) ?? [];
   history.push({ role: "user", content: text });
   histories.set(agent.name, history);
-  input.value = "";
   const log = $("chat-log");
   log.append(msgItem("user", text));
   const answer = msgItem("assistant", "");
   log.append(answer);
   const live = $("chat-status");
   live.textContent = t("console.chat.thinking", { agent: agent.displayName });
-  busy = true; ($("chat-send") as HTMLButtonElement).disabled = true;
+  $("chat-continue").hidden = true;
+  busy = true; button("chat-send").disabled = true; button("chat-continue").disabled = true;
   let full = "";
+  let expired = false;
+  let announced = false;
   try {
     await postSse("/api/agents/chat", session?.access_token ?? "", { agent: agent.name, messages: history.slice(-20) }, {
       onEvent(event, data) {
         if (event === "text" && typeof data?.delta === "string") { full += data.delta; answer.textContent = full; }
+        else if (event === "discard") {
+          // The withdrawn text must not stay on screen or in the history.
+          full = ""; answer.textContent = "";
+          const note = t("console.chat.discarded");
+          answer.before(msgItem("tool", note));
+          live.textContent = note; announced = true;
+        }
+        else if (event === "continue") {
+          const note = t("console.chat.continue");
+          log.append(msgItem("tool", note));
+          live.textContent = note; announced = true;
+          $("chat-continue").hidden = false;   // one tap sends "continue"; never sent automatically
+        }
         else if (event === "tool" && typeof data?.status === "string") answer.before(msgItem("tool", data.status));
         else if (event === "proposal") log.append(proposalCard(data as ProposalView));
         else if (event === "notice" && typeof data?.message === "string") log.append(msgItem("tool", data.message));
         else if (event === "error" && typeof data?.message === "string") log.append(msgItem("tool", data.message));
       },
     });
-    live.textContent = t("console.chat.done", { agent: agent.displayName });
+    if (!announced) live.textContent = t("console.chat.done", { agent: agent.displayName });
   } catch (err) {
     const status = (err as { status?: number }).status;
     const detail = (err as { detail?: { detail?: string } }).detail?.detail;
-    const msg = status === 429 && detail ? detail : status === 401 ? "Your sign-in has expired. Sign in again." : t("console.chat.error");
-    log.append(msgItem("tool", msg));
-    live.textContent = msg;
+    if (status === 401) { expired = true; live.textContent = ""; }
+    else {
+      const msg = status === 429 && detail ? detail : t("console.chat.error");
+      log.append(msgItem("tool", msg));
+      live.textContent = msg;
+    }
   } finally {
     if (full) history.push({ role: "assistant", content: full });
     else { answer.remove(); history.pop(); }
-    busy = false; ($("chat-send") as HTMLButtonElement).disabled = false;
+    busy = false; button("chat-send").disabled = false; button("chat-continue").disabled = false;
+    if (expired) expireSession();
   }
+}
+
+$("chat-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const box = $<HTMLTextAreaElement>("chat-input");
+  const text = box.value.trim();
+  if (!text) return;
+  box.value = "";
+  void sendMessage(text);
 });
+$("chat-continue").addEventListener("click", () => void sendMessage("continue"));
 
 // ---------- proposals ----------
 function proposalCard(p: ProposalView): HTMLLIElement {
@@ -201,11 +292,45 @@ function proposalCard(p: ProposalView): HTMLLIElement {
   return li;
 }
 
+/** GET one proposal. Returns null when it couldn't be read; a 401 closes the dialogs and shows sign-in. */
+async function fetchProposal(id: string): Promise<ProposalView | null> {
+  let res: Response;
+  try { res = await api(`/api/proposals/${encodeURIComponent(id)}`); } catch { return null; }
+  if (res.status === 401) { expireSession(); return null; }
+  if (!res.ok) return null;
+  return ((await res.json().catch(() => null)) as { proposal?: ProposalView } | null)?.proposal ?? null;
+}
+
+function setActions(enabled: boolean): void {
+  button("approve").disabled = !enabled; button("reject").disabled = !enabled;
+  // A disabled button can't keep focus, so move it to Close.
+  if (!enabled && dialog("review").open) $("review-close").focus();
+}
+
+function showCommitted(p: ProposalView): void {
+  const st = $("review-status");
+  st.replaceChildren(document.createTextNode(t("console.approve.done", { sha: (p.commitSha ?? "").slice(0, 7) }) + " "));
+  if (p.commitUrl?.startsWith("https://github.com/")) {
+    const a = el("a", "View commit"); a.href = p.commitUrl; a.rel = "noopener"; st.append(a);
+  }
+}
+
+/** Real status of a proposal: pending, approving, committed (with SHA), stale, rejected. */
+function showStatus(p: ProposalView): void {
+  const st = $("review-status");
+  if (p.status === "committed" && p.commitSha) showCommitted(p);
+  else if (p.status === "stale") st.textContent = t("console.approve.stale", { files: p.staleFiles?.join(", ") || "main" });
+  else if (p.status === "approving") st.textContent = t("console.approve.inProgress");
+  else if (p.status === "rejected") st.textContent = t("console.rejected");
+  else if (p.status === "pending") st.textContent = "";
+  else st.textContent = `Status: ${p.status}.`;
+  setActions(p.status === "pending");
+}
+
 async function openReview(id: string): Promise<void> {
-  const res = await api(`/api/proposals/${encodeURIComponent(id)}`);
-  if (!res.ok) { say("That proposal couldn't load."); return; }
-  currentProposal = ((await res.json()) as { proposal: ProposalView }).proposal;
-  const p = currentProposal;
+  const p = await fetchProposal(id);
+  if (!p) { if (!signin.hidden) return; say(t("console.proposal.loadFailed")); return; }
+  currentProposal = p;
   $("review-title").textContent = `Review changes: ${p.title}`;
   $("review-summary").textContent = p.summary;
   const files = $("review-files");
@@ -229,52 +354,63 @@ async function openReview(id: string): Promise<void> {
     wrap.append(ol);
     return wrap;
   }));
-  const pending = p.status === "pending";
-  ($("approve") as HTMLButtonElement).disabled = !pending;
-  ($("reject") as HTMLButtonElement).disabled = !pending;
-  $("review-status").textContent = pending ? "" : `Status: ${p.status}.`;
-  ($("review") as HTMLDialogElement).showModal();
+  const review = dialog("review");
+  if (!review.open) review.showModal();
+  showStatus(p);
 }
 
-$("review-close").addEventListener("click", () => ($("review") as HTMLDialogElement).close());
+$("review-close").addEventListener("click", () => dialog("review").close());
 $("approve").addEventListener("click", () => {
   if (!currentProposal) return;
   $("confirm-title").textContent = t("console.approve.title", { title: currentProposal.title });
-  ($("confirm") as HTMLDialogElement).showModal();
+  $("confirm-body").textContent = t("console.approve.body");
+  dialog("confirm").showModal();   // #confirm-no has autofocus: Cancel is the default
 });
-$("confirm-no").addEventListener("click", () => ($("confirm") as HTMLDialogElement).close());
+$("confirm-no").addEventListener("click", () => dialog("confirm").close());
 $("confirm-yes").addEventListener("click", async () => {
   const p = currentProposal; if (!p) return;
-  const yes = $("confirm-yes") as HTMLButtonElement;
+  const yes = button("confirm-yes");
   yes.disabled = true;
-  ($("confirm") as HTMLDialogElement).close();
-  ($("approve") as HTMLButtonElement).disabled = true; ($("reject") as HTMLButtonElement).disabled = true;
+  dialog("confirm").close();
+  setActions(false);
   const st = $("review-status");
   st.textContent = t("console.approve.working");
   try {
     const res = await api(`/api/proposals/${encodeURIComponent(p.id)}/approve`, { method: "POST", body: "{}" });
-    const body = await res.json().catch(() => ({})) as { proposal?: ProposalView };
+    const body = await res.json().catch(() => ({})) as { proposal?: ProposalView; error?: string };
     if (res.ok && body.proposal?.commitSha) {
-      st.replaceChildren(document.createTextNode(t("console.approve.done", { sha: body.proposal.commitSha.slice(0, 7) }) + " "));
-      if (body.proposal.commitUrl?.startsWith("https://github.com/")) {
-        const a = el("a", "View commit"); a.href = body.proposal.commitUrl; a.rel = "noopener"; st.append(a);
-      }
       currentProposal = body.proposal;
+      showCommitted(body.proposal);
+    } else if (res.status === 401 && body.error === "reauth_required") {
+      // Step-up: sign in again, come back to this proposal, and let the user press Approve (never auto-retry, D3).
+      try { sessionStorage.setItem(RETURN_KEY, p.id); } catch { /* ignore */ }
+      closeDialogs(); say("");
+      showSignin(t("console.approve.reauth"));
+    } else if (res.status === 401) {
+      expireSession();
+    } else if (res.status === 409 && body.error === "already_handled") {
+      st.textContent = t("console.approve.inProgress");
     } else if (body.proposal?.status === "stale") {
       st.textContent = t("console.approve.stale", { files: body.proposal.staleFiles?.join(", ") || "main" });
     } else {
       st.textContent = t("console.approve.failed");
-      if (res.status === 502) { ($("approve") as HTMLButtonElement).disabled = false; ($("reject") as HTMLButtonElement).disabled = false; }
+      if (res.status === 502) setActions(true);
     }
   } catch {
-    st.textContent = t("console.approve.failed");
+    // Lost the connection: the commit may have happened. Say so, then read the real status before allowing a retry.
+    st.textContent = t("console.approve.unknown");
+    const fresh = await fetchProposal(p.id);
+    if (fresh) { currentProposal = fresh; if (fresh.status === "pending") { showStatus(fresh); st.textContent = t("console.approve.failed"); } else showStatus(fresh); }
   } finally { yes.disabled = false; }
 });
 $("reject").addEventListener("click", async () => {
   const p = currentProposal; if (!p) return;
-  const res = await api(`/api/proposals/${encodeURIComponent(p.id)}/reject`, { method: "POST", body: "{}" });
-  $("review-status").textContent = res.ok ? t("console.rejected") : "That didn't work. Try again.";
-  if (res.ok) { ($("approve") as HTMLButtonElement).disabled = true; ($("reject") as HTMLButtonElement).disabled = true; }
+  let res: Response;
+  try { res = await api(`/api/proposals/${encodeURIComponent(p.id)}/reject`, { method: "POST", body: "{}" }); }
+  catch { $("review-status").textContent = t("console.reject.failed"); return; }
+  if (res.status === 401) { expireSession(); return; }
+  $("review-status").textContent = res.ok ? t("console.rejected") : t("console.reject.failed");
+  if (res.ok) setActions(false);
 });
 
 void start();

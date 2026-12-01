@@ -1,6 +1,6 @@
 ---
 name: netlify-functions-runtime
-description: "Runtime patterns for Beach Day's Netlify Functions: modern handler, time and payload limits, streaming SSE, background jobs, retries, idempotency and waitUntil. Use when writing or reviewing any function, especially long-running agent work."
+description: "Runtime patterns for Beach Day's Netlify Functions: modern handler, time and payload limits, streaming SSE with a continue event (background jobs deferred), retries, idempotency and waitUntil. Use when writing or reviewing any function, especially long-running agent work."
 user-invocable: false
 ---
 

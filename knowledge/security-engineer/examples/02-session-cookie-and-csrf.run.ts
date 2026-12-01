@@ -1,5 +1,5 @@
 // Example 2: signed session cookie + layered CSRF checks for state-changing /api requests.
-// NOTE (D7): the console now authenticates with a Supabase JWT sent as `Authorization: Bearer`, not a cookie, so there is no
+// SUPERSEDED by D7 and ADR 0002 (cookie part): the console now authenticates with a Supabase JWT sent as `Authorization: Bearer`, not a cookie, so there is no
 // SESSION_SECRET. This example stays as a reference for signed cookies; the Origin / Fetch Metadata checks still apply to /api POSTs.
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";

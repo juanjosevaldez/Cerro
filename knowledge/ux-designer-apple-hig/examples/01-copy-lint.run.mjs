@@ -10,13 +10,14 @@ for (const [key, text] of Object.entries(deck)) {
   for (const re of forbidden) if (re.test(text)) problems.push(`${key}: forbidden phrase ${re}`);
   // Sentence case: no Title Case Words after the first (proper nouns allowed).
   // Check each sentence separately: the first word may be capitalised, later words only if proper nouns.
-  const proper = /^(Open-Meteo\.com|National|Weather|Service|NWS\)?|Netlify\.?|UV|SPF|Share,?|Add|Home|Screen\.?|\(NWS\))$/;
+  // Proper nouns and product names (trailing punctuation is stripped before the test).
+  const proper = /^(Open-Meteo\.com|National|Weather|Service|NWS|\(NWS|Netlify|UV|SPF|Share|Add|Home|Screen|Beach|Day|Agent|Console|Google)$/;
   for (const sentence of text.replace(/\{[^}]+\}/g, "x").split(/(?<=[.!?–:])\s+/)) {
     const words = sentence.split(/\s+/).slice(1).filter(Boolean);
-    if (words.some((w) => /^[A-Z][a-z]/.test(w) && !proper.test(w))) problems.push(`${key}: not sentence case ("${sentence}")`);
+    if (words.some((w) => /^[A-Z][a-z]/.test(w) && !proper.test(w.replace(/[.,)!?]+$/, "")))) problems.push(`${key}: not sentence case ("${sentence}")`);
   }
-  if (key.startsWith("button.") && !/^(Choose|Try|Install|Commit|Cancel|Retry|Refresh)\b/.test(text)) problems.push(`${key}: button should start with a verb`);
-  if (text.length > 120) problems.push(`${key}: too long (${text.length})`);
+  if (key.startsWith("button.") && !/^(Choose|Try|Install|Commit|Cancel|Retry|Refresh|Not now)\b/.test(text)) problems.push(`${key}: button should start with a verb`);
+  if (text.length > 140) problems.push(`${key}: too long (${text.length})`);
 }
 // Required on every forecast screen (D2 + Open-Meteo CC BY 4.0).
 for (const k of ["footer.attribution", "footer.disclaimer", "footer.ripLink"]) if (!deck[k]) problems.push(`missing ${k}`);

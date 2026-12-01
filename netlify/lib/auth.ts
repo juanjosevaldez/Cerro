@@ -78,7 +78,7 @@ function bearer(req: Request): string | null {
   const h = req.headers.get("authorization") ?? "";
   if (h.length > 8192) return null;
   const m = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(h);
-  return m ? m[1] : null;
+  return m?.[1] ?? null;
 }
 
 /** Claims every accepted token must satisfy, whatever the verification path. */

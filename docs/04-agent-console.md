@@ -58,7 +58,7 @@ Language: **TypeScript** with the official SDK `@anthropic-ai/sdk`. Key facts (C
 - **Thinking:** use `thinking: { type: "adaptive" }`. On Opus 5.5 thinking cannot be disabled; control depth and cost with `output_config: { effort: "low" | "medium" | "high" | "xhigh" | "max" }`. Opus 5.5 defaults to `medium`; set it explicitly (`low` for chat, `high` for code proposals).
 - **Forced tool choice is rejected** on Opus 5.5 / Sonnet 5.5 (`tool_choice: {type: "any" | "tool"}` → 400). Use `tool_choice: { type: "auto" }`, `strict: true` on tool definitions, and say in the system prompt when to call the tool.
 - **No assistant prefill** on current models (400).
-- **Refusals:** a request can end with `stop_reason: "refusal"`. For Opus 5.5 / Sonnet 5.5, enable server-side fallbacks with the beta `server-side-fallback-2026-07-01` and `fallbacks: "default"`; still show a clear message if the final result is a refusal.
+- **Refusals:** a request can end with `stop_reason: "refusal"`. For Opus 5.5 / Sonnet 5.5 (and Fable 5.2), enable server-side fallbacks with the beta `server-side-fallback-2026-07-01` and `fallbacks: "default"`. **Haiku 5.5 has no server-side fallback:** with `fallbacks: "default"` a declined request stays declined, and a list of fallback models returns 400. Still show a clear message if the final result is a refusal. On a stream, a fallback continues *on the same stream* from the partial output, and "nothing you have already received is invalidated"; only a final `refusal` makes partial output invalid ([refusals and fallback guide](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback), read 2026-12-01).
 - **Streaming:** `client.messages.stream({...})`, iterate events (`text_delta`) and call `await stream.finalMessage()` at the end. Use streaming for anything that may be long.
 - **Prompt caching:** put the agent's system prompt (and the project context file list) before a `cache_control` breakpoint; repeated chats with the same agent then pay cache-read prices.
 - **Errors:** catch typed SDK errors most-specific-first (`RateLimitError` → retry after `retry-after`; `APIStatusError` 5xx → retry once; 4xx → show error).
@@ -107,6 +107,40 @@ export const config: Config = {
 
 (Design sketch. The implemented version is `netlify/functions/agents-chat.mts` + `netlify/lib/chat.ts`: `requireAdmin` (Supabase JWT, D7) replaces `requireSession`, and it is tested against a mock Claude API in `tests/functions/console.test.ts`.)
 
+### As built (`netlify/lib/chat.ts`, `netlify/lib/cost.ts`; checked against the code 2026-12-01)
+
+**Order of checks** in `agents-chat.mts`: method → `originAllowed` → `requireAdmin` → `ANTHROPIC_API_KEY` present → body ≤ 200 KB and `parseChatBody` (≤ 20 messages × 8,000 characters, last message from the user) → known agent → `checkChatQuota`.
+
+**SSE events** (the contract with `src/console/main.ts`):
+
+| Event | Data | When |
+|---|---|---|
+| `text` | `{ delta }` | Answer text. Thinking is never forwarded. |
+| `tool` | `{ name, status }` | Tool progress label ("Reading src/…"). |
+| `proposal` | `publicProposal()` | A proposal was stored. |
+| `discard` | `{}` | The round ended with a **final** `stop_reason: "refusal"`. The client drops the text of the current answer. A `notice` follows; no further answer follows in this turn. |
+| `notice` | `{ message }` | Refusal, `max_tokens`, context window exceeded, or the 4-round cap. |
+| `continue` | `{ message }` | The 50 s turn budget (`UPSTREAM_BUDGET_MS`) ran out. The client may send a follow-up to continue. Sent **instead of** `error`. |
+| `error` | `{ message }` | Generic failure; never upstream detail. |
+| `done` | `{ ok: true }` | Normal end of turn. Not sent after `continue` or `error`. |
+
+**Refusals and fallback.**
+- `requestFor()` adds `betas: ["server-side-fallback-2026-07-01"]` and `fallbacks: "default"` only for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-fable-5-2` (`FALLBACK_MODELS`). Haiku agents get no fallback.
+- A successful server-side fallback is invisible to the client: the fallback model's text keeps streaming as `text` after the declined model's partial text, as the guide describes. The server does **not** send `discard` at the hand-over.
+- `discard` + `notice` are sent only when the final message's `stop_reason` is `refusal` (the whole chain declined, or a Haiku agent declined).
+- When the assistant turn is sent back for the next tool round, `echoContent()` drops thinking, redacted thinking, connector text and `tool_use` blocks that come before the last `fallback` block, as the guide's "Continuing the conversation" section requires.
+
+**Spend and quotas.**
+- Each round is charged with `costUsd(model, usage)`. When `usage.iterations` is present (server-side fallback), each attempt is priced at its own model's rates and summed; otherwise the top-level usage is priced. Unknown models are charged at the highest known price.
+- A round aborted before `finalMessage()` (timeout, client gone, upstream error) is still charged by `abortedRoundUsage()`: the input counts from the `message_start` snapshot when there is one, else history length ÷ 3 + 25,000 tokens; output is the larger of the snapshot and streamed characters ÷ 3 + 2,000 tokens. This is an estimate that errs high.
+- `recordSpend()` runs in `finally`, so every turn adds to `ratelimit` `spend-microusd/{day}` (site-wide USD) and `tokens/{userId}/{day}` (per user).
+- `checkChatQuota()` refuses a new turn (429 with a plain-language `detail`) when the site-wide daily USD budget (`AGENT_DAILY_BUDGET_USD`, default 5) is spent, when the user has used **5,000,000 tokens** today, or after the user's **200th chat** today. Days are UTC.
+- The token cap is checked before a turn, not during one, so one turn can overshoot it by at most one turn's usage.
+
+**Time budget.**
+- One `AbortController` covers the whole turn: it fires at 50 s or when the browser disconnects. Its signal goes to every Claude round **and** to the GitHub calls made by tools, and each GitHub call also has its own 8 s timeout (`GITHUB_TIMEOUT_MS`). That keeps a turn well inside Netlify's 60 s stop ([ADR 0003](adr/0003-bounded-streaming-chat-no-background-jobs.md)).
+- On timeout the server sends `continue`. Tool results from the cut-off turn are not kept (history is client-side text only), so the agent may re-read files.
+
 ### Why not Managed Agents?
 
 Anthropic also offers **Managed Agents** (hosted agent loop + sandbox, beta, billed per session runtime). It is not needed here: our agents only read files and propose patches, the loop is short, and the commit step must run on our side behind the Approve button. Use the plain **Messages API with a manual tool loop** in the function. Revisit if agents ever need to run tests or builds before proposing.
@@ -132,13 +166,32 @@ Agent calls propose_change
   → server validates (allow-list, size, count, path normalisation)
   → store proposals/{id} = { agent, files (with before/after), baseCommitSha, status: "pending", createdAt, createdBy }
   → UI shows unified diff (computed against baseCommitSha)
-User clicks Approve (POST /api/proposals/{id}/approve, bearer token + Origin check; single-use via ETag compare-and-set)
+User clicks Approve (POST /api/proposals/{id}/approve)
+  → originAllowed (Fetch Metadata + Origin) → requireRecentAdmin (signed in ≤ 15 min ago, §4.5)
+  → if status is "approving" for > 2 min: stuck-approve recovery (below)
+  → status must be "pending"; older than 24 h → "expired" (410)
   → server re-validates proposal (never trust the stored copy blindly)
-  → GitHub: get ref heads/main → if head ≠ baseCommitSha, check none of the proposed files changed since; else mark "stale" and ask agent to rebase
+  → pending → approving (+ approvingAt) by ETag compare-and-set: single use
+  → GitHub: get ref heads/main → if head ≠ baseCommitSha, read each proposed file at head and
+    compare with the stored `before` text; any difference → "stale" (409, staleFiles)
   → create tree (base_tree = head tree) → create commit (parent = head) → update ref (fast-forward only, force=false)
-  → status "committed", store commit SHA + URL, write audit entry
+    (on 409/422 from the ref update, main moved: repeat the head check once, then "stale")
+  → status "committed", store commit SHA + URL, write audit entry (user id only)
 Netlify sees push to main → builds and deploys → UI polls deploy status (optional: link to Netlify deploy log)
 ```
+
+### As built (`netlify/functions/proposal-approve.mts`, `netlify/lib/github.ts`, `netlify/lib/proposals.ts`; checked 2026-12-01)
+
+- **Stale detection compares contents, not the compare API.** `changedSince()` reads each proposed path at the new head (`readFileAt`) and compares it with the proposal's stored `before` text (`null` = the file did not exist). The compare API was dropped because GitHub caps its file list on large comparisons, so a changed file could be missed. Cost: one Contents API call per proposed file (≤ 10), each with the 8 s timeout.
+- **No return to `pending` once GitHub has answered.** After `commitFiles()` returns a result (`committed` or `stale`), the proposal moves to that status and never back to `pending`, because main may already have moved and a retry could commit twice. If that final status write fails, the error is logged and the proposal stays `approving` until recovery picks it up.
+  - Exception, by design: if `commitFiles()` **throws** (a GitHub 5xx, network error or timeout), the proposal goes back to `pending` and the client gets 502 `commit_failed`, so the user can retry. The code assumes the ref update was not applied. See the risk in [ADR 0004](adr/0004-blobs-state-layout.md): a timeout *on the ref update itself* can hide a commit that did land. The content-based stale check on the retry then returns `stale` rather than committing twice, unless the proposal changes nothing.
+- **Stuck-approve recovery.** An approve function that dies after `pending → approving` (60 s stop) leaves the proposal `approving`. A later Approve on a proposal that has been `approving` for more than **2 minutes** (`APPROVING_STUCK_MS`, measured from `approvingAt`):
+  1. claims the recovery by rewriting `approvingAt` with compare-and-set (one recovery at a time);
+  2. walks first parents from the head of main back to `baseCommitSha`, at most **50 commits**, looking for a commit message with the line `Proposal: <id>` (`findProposalCommit`);
+  3. found → `committed` with that SHA (audit `recovered: true`); not found → back to `pending`, then the normal approve path runs, including the stale check;
+  4. a GitHub error during recovery → 502, still `approving`, retryable after another 2 minutes.
+  Within 2 minutes a second Approve gets 409 `already_handled`.
+- **Proposal statuses:** `pending → approving → committed | stale`, plus `rejected` and `expired`. Only `pending` can be approved.
 
 ### Why the Git Data API, not "Create or update file contents"
 
@@ -154,7 +207,21 @@ For multi-file proposals use the Git Data API, which yields **one atomic commit*
 
 All require the fine-grained permission **Contents: write**. Single-file proposals may use the contents endpoint for simplicity.
 
-Commit message format: `agent(<name>): <title>` + body with the summary, proposal ID and "Approved via Agent Console". The commit author is the token owner; add a `Co-authored-by` trailer only if the team wants it.
+Commit message format (`commitMessage()` in `netlify/lib/proposals.ts`):
+
+```
+agent(<name>): <title>
+
+<summary>
+
+Proposal: <id>
+Approved via Agent Console
+```
+
+- Title and summary are written by the model, so they are untrusted. The title becomes one line of at most 120 characters. Control characters are removed from both.
+- Email addresses are replaced with `[email removed]`, and git trailer lines (`Co-authored-by:`, `Signed-off-by:` and any other `…-by:` line) are removed from the summary, because commits on `main` are public.
+- The commit author is the token owner. Who approved is kept only in the `audit` store, as the Supabase user id.
+- The `Proposal: <id>` line is what stuck-approve recovery searches for. Don't change its format without changing `findProposalCommit()`.
 
 ---
 
@@ -164,14 +231,16 @@ Commit message format: `agent(<name>): <title>` + body with the summary, proposa
 
 | Threat | Control |
 |---|---|
-| Stranger uses the console / burns API credit | Supabase sign-in, verified server-side in every function, and `app_metadata.role === "super_admin"` (D7); Netlify rate limit on chat and approve; per-user daily chat quota and a daily USD budget in Blobs (`netlify/lib/cost.ts`) |
+| Stranger uses the console / burns API credit | Supabase sign-in, verified server-side in every function, and `app_metadata.role === "super_admin"` (D7); Netlify rate limit on chat and approve; per user per UTC day 200 chats and 5,000,000 tokens, plus a site-wide daily USD budget, all in Blobs (`netlify/lib/cost.ts`, §4.2 "As built") |
+| Stolen refresh token or an unattended signed-in tab approves a deploy | **Step-up on Approve:** `requireRecentAdmin` needs an interactive sign-in in the last 15 minutes, else 401 `reauth_required` (below) |
 | Brute-force or credential stuffing at sign-in | Sign-in is handled by Supabase Auth (its own rate limits apply; check them in the Supabase dashboard); long random password or Google sign-in; a stolen non-admin account still gets 403 |
 | API key or GitHub token leaks to the browser | Keys only in Netlify env vars with Functions scope, marked secret; never `VITE_`-prefixed; functions never echo env or raw upstream errors; CSP `connect-src` excludes `api.anthropic.com` and `api.github.com` so even injected JS cannot call them directly with a stolen key |
 | Agent (or prompt injection) changes something dangerous | **Write allow-list** + **deny-list**, validated at proposal and again at approval; human approval with a visible diff |
-| Agent escalates its own power | Deny writes to `netlify/functions/**`, `netlify/lib/**`, `netlify.toml`, `package.json`, lockfiles, `.github/**`, `.claude/**`, `scripts/**`, `docs/security*` |
+| Agent escalates its own power | Deny writes to `netlify/**`, `netlify.toml`, `package.json`, lockfiles, `.github/**`, `.claude/**`, `scripts/**`, `knowledge/**`, `docs/security*`, `_headers`/`_redirects`, service worker files, dotfiles (full list below) |
+| Agent weakens the checks that gate its own commit | Deny writes to `src/scoring/**` and to tests (`tests/**`, `*.test.*`, `*.spec.*`, `__tests__/`): the tests are the build gate for the same commit (D3), and scoring needs analyst + QA review. **Proposed** in [ADR 0005](adr/0005-console-write-scope-excludes-scoring-and-tests.md), awaiting the project lead |
 | Token used against other repos | Fine-grained PAT limited to **only this repository** |
-| CSRF on Approve | Bearer token in a header (not a cookie) + require `Origin` header equal to the site origin |
-| XSS steals session | Strict CSP (no inline script, generated `connect-src`); agent output rendered as plain text with `textContent`, never `innerHTML` (lint gate); Supabase tokens are short-lived (see the sign-in trade-off below) |
+| CSRF on Approve | Bearer token in a header (not a cookie), so a cross-site request can't carry it; no function sends CORS headers, so a cross-origin `Authorization` header fails its preflight; plus `originAllowed()` on chat, approve and reject: refuse when `Sec-Fetch-Site` is present and not `same-origin`, and require an `Origin` equal to the request origin, `URL`, `DEPLOY_PRIME_URL` or `CONSOLE_ALLOWED_ORIGIN`. No per-proposal CSRF token is used: these layers replace it |
+| XSS steals session | Strict CSP (no inline script, generated `connect-src`); agent output rendered as plain text with `textContent`, never `innerHTML` (lint gate); the supabase-js session lives in `sessionStorage` (this tab only, gone when the tab closes); Supabase access tokens are short-lived; Approve needs a recent sign-in |
 | Replay / stale proposals | Proposals expire after 24 h; approval is single-use (Blobs `onlyIfMatch` ETag on status change); fast-forward-only ref update |
 | Large/abusive payloads | Max 20 messages × 8 KB per request in, max 10 files × 100 KB per proposal |
 
@@ -183,8 +252,14 @@ Commit message format: `agent(<name>): <title>` + body with the summary, proposa
   - Legacy HS256 tokens are checked by asking Supabase Auth (`GET /auth/v1/user`), because we don't hold the JWT secret.
   - Access requires `app_metadata.role === "super_admin"`. `user_metadata` is ignored because users can edit it. Missing token or bad signature → 401; valid user without the role → 403.
 - No service-role key and no JWT secret are used. Granting the role is a one-line SQL update on `auth.users.raw_app_meta_data` (see `/guide/`); the user then signs in again.
-- CSRF: auth is a bearer header, not a cookie, so browsers don't attach it cross-site; state-changing endpoints also require an `Origin` equal to the site origin.
-- Trade-off to note (security review): supabase-js keeps the session in `localStorage`, so an XSS bug could read the token. The strict CSP (no inline script, `connect-src` limited to Open-Meteo, Supabase and self), `textContent`-only rendering and the lint rule against `innerHTML` are the mitigations. The old "re-enter the password if the session is older than 15 minutes" step before Approve is not implemented with Supabase; the confirmation dialog remains.
+- CSRF: auth is a bearer header, not a cookie, so browsers don't attach it cross-site. State-changing endpoints also run `originAllowed()` (`netlify/lib/http.ts`): Fetch Metadata first (`Sec-Fetch-Site` must be `same-origin` when present), then `Origin` must be present, not `null`, and in the allowed set (request origin, `URL`, `DEPLOY_PRIME_URL`, optional `CONSOLE_ALLOWED_ORIGIN`). This replaces the per-proposal CSRF token of the original design.
+- **Session storage.** The console creates the supabase-js client with `storage: window.sessionStorage`, so the session stays in one tab and is gone when the tab closes. An XSS bug in that tab could still read it. Mitigations: strict CSP (no inline script, `connect-src` limited to Open-Meteo, Supabase and self), `textContent`-only rendering, the lint rule against `innerHTML`, and the step-up below.
+- **Step-up before Approve (implemented).** Approve deploys to production (D3), so `proposal-approve.mts` calls `requireRecentAdmin(req)` = `requireAdmin(req, { maxAuthAgeSec: 900 })`:
+  - It takes the most recent `amr[].timestamp` among **interactive** methods only: `password`, `oauth`, `otp`, `totp`, `magiclink`, `sso/saml`. `token_refresh`, `anonymous`, `invite`, `email/signup`, `email_change` and `recovery` never count, and `iat` is never used, because a refresh resets it. So a stolen refresh token alone can't approve.
+  - `amr` timestamps are Unix **seconds** ([Supabase JWT fields](https://supabase.com/docs/guides/auth/jwt-fields), via `knowledge/security-engineer/docs/supabase-auth-jwt-verification.md`).
+  - Accepted when the sign-in is at most 15 minutes old, with 30 s clock tolerance. A timestamp more than 30 s in the future, or no interactive `amr` entry at all, fails closed.
+  - Otherwise: **401** `{"error":"reauth_required","maxAgeSec":900}` with `WWW-Authenticate: Bearer error="insufficient_user_authentication", error_description="sign in again", max_age=900` (the RFC 9470 step-up form). The console should then ask the user to sign in again and retry Approve. The confirmation dialog remains as well.
+  - Chat, proposal and reject use plain `requireAdmin` (no age limit).
 - The `/console/` HTML is public (it holds no secrets). Netlify's own site password protection is still not used (D4).
 
 ### Fine-grained personal access token ([GitHub docs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens))

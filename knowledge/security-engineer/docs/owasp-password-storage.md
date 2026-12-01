@@ -12,5 +12,5 @@ Recommended parameters (minimums, equivalent options):
 - Salt: "A unique salt must be added to each password to prevent attackers from using precomputed lookup tables like rainbow tables."
 - Pepper: "Consider using a pepper to provide additional defense in depth (though alone, it provides no additional secure characteristics)."
 
-## Beach Day choice
+## Beach Day choice (superseded by D7 and ADR 0002: the console stores no password hash, `CONSOLE_PASSWORD_HASH` is retired)
 Node's built-in `crypto.scrypt` with **N=2^17, r=8, p=1**, a 16-byte random salt, 64-byte key. This needs `maxmem` above Node's 32 MiB default (128 × N × r ≈ 128 MiB, so set 256 MiB); Netlify functions have 1024 MB. Store `scrypt$N$r$p$saltB64$hashB64` in `CONSOLE_PASSWORD_HASH`. Compare with `crypto.timingSafeEqual` (constant time; OWASP's page does not cover comparison, Node's docs do).

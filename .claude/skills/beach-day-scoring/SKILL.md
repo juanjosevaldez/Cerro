@@ -48,7 +48,9 @@ Days 0–2 high, 3–4 medium, 5–7 low.
 
 ## Rules
 - The scorer is a pure function with no I/O, clock or locale. Pass `now` and the time zone in.
-- Every result has 2–3 plain-language `reasons` (worst factors first) and UV advice.
-- Never output NaN; clamp to 0–100. Reason wording is owned by `src/scoring/` and the docs; don't copy strings from here.
+- Every result has 1–3 plain-language `reasons` (gates first, then factors below 70, worst first) and UV advice. A calm day gets exactly one: "Calm, warm and mostly dry". UI code must not assume 2 or 3.
+- `dailyAverage` = mean hour score over the beach window (0 if no hours); the verdict still uses the best 3-hour block.
+- `insufficientData?: true` only when fewer than 3 hours fall in the beach window: then verdict "no-go", score 0, `bestWindow` null, reasons ["Not enough forecast hours"]. The UI shows missing data, not bad weather. An all-gated day is a real no-go and leaves it unset.
+- Never output NaN; clamp to 0–100. Reason wording lives in `src/scoring/score.ts` and docs/01 §1.5 (e.g. "Mostly cloudy, less sun", "Water temperature unavailable", "Very strong sun: use sunscreen").
 - No rip-current rating (D2). Comfort, not safety.
 - Changing a threshold or weight: update the doc table, the fixtures and the tests in the same change. Mark design choices as heuristic.

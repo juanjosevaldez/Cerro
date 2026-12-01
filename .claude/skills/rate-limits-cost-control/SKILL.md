@@ -13,7 +13,7 @@ user-invocable: false
 ## In code (Blobs counters)
 - Per session: 200 chat requests/day and a token cap.
 - Per day: the USD budget from `AGENT_DAILY_BUDGET_USD`.
-- Jobs: ≤ 3 concurrent.
+- Jobs: none yet (background jobs deferred, ADR 0003).
 - Proposals: ≤ 20/day.
 
 ## Claude cost
