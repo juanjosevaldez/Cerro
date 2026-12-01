@@ -16,10 +16,10 @@ test("pick a beach: today's verdict with reasons, the next days, footer and nav"
   expect(calls.filter((c) => c.includes("/v1/forecast"))).toHaveLength(1);    // one call for all 12 beaches
   expect(new URL(calls.find((c) => c.includes("/v1/forecast"))!).searchParams.get("latitude")!.split(",")).toHaveLength(12);
 
-  await page.getByLabel("Beach").selectOption({ label: "Naples Beach" });
+  await page.getByLabel("Beach", { exact: true }).selectOption({ label: "Naples Beach" });
   await expect(today.getByRole("heading", { level: 2 })).toHaveText("Today at Naples Beach");
   await page.reload();
-  await expect(page.getByLabel("Beach")).toHaveValue("naples");          // remembered
+  await expect(page.getByLabel("Beach", { exact: true })).toHaveValue("naples");          // remembered
 
   const footer = page.locator("footer");
   await expect(footer.getByRole("link", { name: "Weather data by Open-Meteo.com" })).toHaveAttribute("href", "https://open-meteo.com/");
@@ -37,7 +37,8 @@ test("the day shown is Florida's day whatever the phone's time zone", async ({ p
 });
 
 test("forecast error shows a retry button", async ({ page }) => {
-  await page.context().route("https://api.open-meteo.com/**", (r) => r.fulfill({ status: 503, json: { error: true, reason: "down" } }));
+  for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"])
+    await page.context().route(host, (r) => r.fulfill({ status: 503, json: { error: true, reason: "down" } }));
   await page.goto("/");
   await expect(page.getByText("Can't reach the forecast right now. Try again in a minute.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -65,4 +66,31 @@ test("static pages: How it works, Resources (every link), Guide", async ({ page 
   await expect(page.locator("footer").getByRole("link", { name: "Setup guide" })).toHaveAttribute("href", "/guide/");
   expect(await noHorizontalScroll(page)).toBe(true);
   expect(await axe(page)).toEqual([]);
+});
+
+test("dark mode passes the accessibility scan (Beach Day, How it works, console sign-in)", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await mockOpenMeteo(page);
+  await page.goto("/");
+  await expect(page.locator("#today .badge")).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page.goto("/how-it-works/");
+  expect(await axe(page)).toEqual([]);
+  await page.goto("/console/");
+  await expect(page.getByRole("heading", { name: "Sign in to the Agent Console" })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});
+
+test("320 px wide with 200% text: no page-level horizontal scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockOpenMeteo(page);
+  await page.goto("/");
+  await expect(page.locator("#today .badge")).toBeVisible();
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });   // CSSOM: inline <style> is blocked by our CSP
+  expect(await noHorizontalScroll(page)).toBe(true);
+  for (const path of ["/how-it-works/", "/resources/", "/guide/", "/console/"]) {
+    await page.goto(path);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    expect(await noHorizontalScroll(page), path).toBe(true);
+  }
 });

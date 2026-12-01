@@ -8,10 +8,16 @@ export function registerServiceWorker(): void {
     try {
       const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       const toast = document.getElementById("update-toast");
+      // Reload only after the user asked for the update. The first install also fires controllerchange
+      // (clients.claim), and that must not reload the page under the user.
+      let userAskedForUpdate = false;
       const showToast = (worker: ServiceWorker) => {
         if (!toast || !navigator.serviceWorker.controller) return;   // first install: nothing to update
         toast.hidden = false;
-        document.getElementById("update-reload")?.addEventListener("click", () => worker.postMessage({ type: "SKIP_WAITING" }), { once: true });
+        document.getElementById("update-reload")?.addEventListener("click", () => {
+          userAskedForUpdate = true;
+          worker.postMessage({ type: "SKIP_WAITING" });
+        }, { once: true });
       };
       if (reg.waiting) showToast(reg.waiting);
       reg.addEventListener("updatefound", () => {
@@ -19,7 +25,9 @@ export function registerServiceWorker(): void {
         w?.addEventListener("statechange", () => { if (w.state === "installed") showToast(w); });
       });
       let reloaded = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (userAskedForUpdate && !reloaded) { reloaded = true; location.reload(); }
+      });
     } catch { /* SW is an enhancement; the app works without it */ }
   });
 }

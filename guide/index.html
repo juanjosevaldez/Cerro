@@ -46,7 +46,7 @@
     <li>
       <h2>Create your admin user and give it the super_admin role</h2>
       <p>Create the user in <strong>Authentication → Users</strong> (or sign up once). Then, in the <strong>SQL Editor</strong>, run:</p>
-      <pre><code>update auth.users
+      <pre tabindex="0" aria-label="SQL to grant the super_admin role"><code>update auth.users
 set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "super_admin"}'::jsonb
 where email = 'you@example.com';</code></pre>
       <p>The role lives in <code>app_metadata</code>, which only admins can change. Users can edit their own <code>user_metadata</code>, so the console never trusts it. Sign out and in again so your token picks up the role.</p>
@@ -71,7 +71,7 @@ where email = 'you@example.com';</code></pre>
     <li>
       <h2>Add the environment variables</h2>
       <p>In <strong>Project configuration → Environment variables</strong>, add these. Mark the secret ones as secret.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Environment variables table">
       <table>
         <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Secret?</th></tr></thead>
         <tbody>

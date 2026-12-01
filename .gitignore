@@ -1,7 +1,7 @@
 node_modules/
 dist/
 .netlify/
-netlify/functions/_generated/
+netlify/lib/_generated/
 test-results/
 playwright-report/
 .env

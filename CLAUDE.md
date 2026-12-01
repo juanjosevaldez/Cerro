@@ -1,6 +1,6 @@
 # Beach Day — project guide for Claude
 
-Beach Day is an installable PWA. A user picks a South Florida beach and sees whether today and the next few days are good beach days, using Open-Meteo forecast and marine data. It runs on Netlify: a static front end, plus Netlify Functions only for the Claude and GitHub calls of the password-protected **Agent Console**. There are no other servers.
+Beach Day is an installable PWA. A user picks a South Florida beach and sees whether today and the next few days are good beach days, using Open-Meteo forecast and marine data. It runs on Netlify: a static front end, plus Netlify Functions only for the Claude and GitHub calls of the **Agent Console** (Supabase sign-in, `super_admin` only, D7). There are no other servers.
 
 - Research and specs: `docs/` (start at `docs/README.md`).
 - **Decisions you must follow:** `docs/decisions.md`.
@@ -8,7 +8,8 @@ Beach Day is an installable PWA. A user picks a South Florida beach and sees whe
   - D3: Approve commits straight to `main`.
   - D4: Netlify Free plan.
   - D5: fine-grained personal access token for GitHub.
-- Status: research and team setup are done; application code has not been written yet.
+  - D7: Supabase sign-in for the console; functions verify the JWT and require `app_metadata.role === "super_admin"`.
+- Status: first build done (2026-12-01): Beach Day screens, static pages, PWA, Agent Console functions and UI, tests. Deploy steps and env vars: root `README.md` and `/guide/`.
 
 ## The team
 

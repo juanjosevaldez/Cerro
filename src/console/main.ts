@@ -193,7 +193,7 @@ $("chat-form").addEventListener("submit", async (e) => {
 // ---------- proposals ----------
 function proposalCard(p: ProposalView): HTMLLIElement {
   const li = el("li", undefined, "card");
-  li.append(el("h3", p.title), el("p", `${p.agent} · ${t("console.proposal.files", { n: p.files.length })}`, "small muted"), el("p", p.summary));
+  li.append(el("h3", p.title), el("p", `${p.agent} · ${(p.files.length === 1 ? t("console.proposal.file") : t("console.proposal.files", { n: p.files.length }))}`, "small muted"), el("p", p.summary));
   const b = el("button", t("console.proposal.review"), "button");
   b.type = "button";
   b.addEventListener("click", () => void openReview(p.id));
@@ -216,6 +216,7 @@ async function openReview(id: string): Promise<void> {
     wrap.append(el("h3", `${f.path} (${f.action}, +${st.added} −${st.removed})`));
     const ol = el("ol", undefined, "diff");
     ol.setAttribute("aria-label", `Changes to ${f.path}`);
+    ol.tabIndex = 0;   // scrollable region must be reachable by keyboard (WCAG 2.1.1)
     for (const l of withContext(lines)) {
       const marker = l.op === "add" ? "+" : l.op === "del" ? "−" : l.op === "hunk" ? "" : " ";
       const no = "oldNo" in l ? String(l.op === "add" ? l.newNo : l.oldNo).padStart(4) : "    ";

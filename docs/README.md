@@ -1,6 +1,6 @@
 # Beach Day: research docs
 
-**Beach Day** is an installable, mobile-first web app (PWA) deployed on Netlify. The user picks a South Florida beach and sees whether today and the next few days are good beach days, using the free Open-Meteo Forecast and Marine APIs (no API key). The deployed app also has a password-protected **Agent Console** where the user can chat with the project's agents (`.claude/agents`) and approve code changes they propose; an approved change is committed to GitHub and triggers a Netlify redeploy.
+**Beach Day** is an installable, mobile-first web app (PWA) deployed on Netlify. The user picks a South Florida beach and sees whether today and the next few days are good beach days, using the free Open-Meteo Forecast and Marine APIs (no API key). The deployed app also has a **Agent Console** protected by Supabase sign-in (super_admin only, [D7](decisions.md)) where the user can chat with the project's agents (`.claude/agents`) and approve code changes they propose; an approved change is committed to GitHub and triggers a Netlify redeploy.
 
 These docs are the shared context for the team of agents that will build it. Each file cites its sources.
 
@@ -45,11 +45,11 @@ These docs are the shared context for the team of agents that will build it. Eac
 
 ## Decisions and remaining questions
 
-Decided by the project lead; see [decisions.md](decisions.md): no rip-current proxy (link to NWS), Approve commits straight to `main`, Netlify Free plan, fine-grained personal access token.
+Decided by the project lead; see [decisions.md](decisions.md): no rip-current proxy (link to NWS), Approve commits straight to `main`, Netlify Free plan, fine-grained personal access token, Supabase sign-in for the console (D7).
 
 Still open:
 
-1. Framework: Preact vs Svelte vs vanilla (all fine with Vite + Netlify).
+1. ~~Framework~~: vanilla TypeScript + Vite chosen for the first build ([ADR 0001](adr/0001-vanilla-typescript-and-vite.md)).
 2. v2 data: NOAA CO-OPS tides, NHC storm banner. Each needs its own research.
 3. Verify the starter beach coordinates and facing direction on a map.
 4. Confirm Netlify's 60 s streaming limit with a real test (an older docs page says 10 s).

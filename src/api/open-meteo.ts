@@ -145,11 +145,11 @@ export async function loadForecast(beaches: Beach[], opts: { fetchImpl?: typeof 
     return { bundle: cached, stale: false };
   }
   try {
-    const [w, m] = await Promise.allSettled([getJson(fetchImpl, forecastUrl(beaches)), getJson(fetchImpl, marineUrl(beaches))]);
-    if (w.status === "rejected") throw w.reason;
-    const weather = asList(w.value);
-    let marine: OMLocation[] | null = null;
-    if (m.status === "fulfilled") { try { marine = asList(m.value); } catch { marine = null; } }
+    // Both requests run in parallel, but a weather failure shows the error (or the cache) at once
+    // instead of waiting for the marine request to finish.
+    const marineP = getJson(fetchImpl, marineUrl(beaches)).then(asList).catch(() => null);
+    const weather = asList(await getJson(fetchImpl, forecastUrl(beaches)));
+    const marine: OMLocation[] | null = await marineP;
     const bundle: ForecastBundle = { fetchedAt: now, weather, marine };
     try { storage?.setItem(CACHE_KEY, JSON.stringify(bundle)); } catch { /* quota: forecasts are disposable */ }
     return { bundle, stale: false };

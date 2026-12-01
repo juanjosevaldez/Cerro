@@ -38,6 +38,7 @@ export const COPY = {
   "console.chat.error": "The agent couldn't answer. Try again in a moment.",
   "console.proposal.review": "Review changes",
   "console.proposal.files": "{n} files changed",
+  "console.proposal.file": "1 file changed",
   "console.approve.button": "Approve…",
   "console.reject.button": "Reject",
   "console.approve.title": "Commit “{title}” to main?",

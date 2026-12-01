@@ -72,3 +72,13 @@ describe("loadForecast", () => {
     await expect(loadForecast(beaches, { fetchImpl: down, storage: memory(), now: 0 })).rejects.toThrow(/400/);
   });
 });
+
+describe("fail fast", () => {
+  it("a weather failure doesn't wait for a slow marine request", async () => {
+    const never = new Promise<Response>(() => {});
+    const f = (async (u: string) => (String(u).includes("marine") ? never : new Response("{}", { status: 503 }))) as typeof fetch;
+    const t0 = Date.now();
+    await expect(loadForecast([{ id: "a", name: "A", lat: 1, lon: 1, facesDeg: 90 }], { fetchImpl: f, storage: undefined, now: 0 })).rejects.toThrow(/503/);
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});

@@ -34,7 +34,8 @@ export default async (req: Request, context: Context) => {
   try {
     const result = await commitFiles({
       baseCommitSha: p.baseCommitSha,
-      message: `agent(${p.agent}): ${p.title}\n\n${p.summary}\n\nProposal: ${p.id}\nApproved via Agent Console by ${admin.email ?? admin.userId}`,
+      // No email or user id in the message: commits are public. Who approved is in the audit log (Blobs).
+      message: `agent(${p.agent}): ${p.title}\n\n${p.summary}\n\nProposal: ${p.id}\nApproved via Agent Console`,
       files: p.files.map((f) => ({ path: f.path, content: f.action === "delete" ? null : f.content })),
     });
     const next: Proposal = result.status === "committed"

@@ -1,6 +1,6 @@
 # 4. Agent Console: design, Claude API and security
 
-The deployed app gets a private page, `/console`, that:
+The deployed app gets a private page, `/console/` ("Agents" in the header), protected by **Supabase sign-in with the `super_admin` role** ([D7](decisions.md); this replaced the original password gate), that:
 
 1. lists every agent in `.claude/agents` with its **name, model and personality**;
 2. lets the user **chat** with any agent (Claude API called only from a Netlify Function, key in an environment variable);
@@ -38,9 +38,9 @@ Agents list their project skills in the `skills:` field. Claude Code injects the
 
 1. Glob `.claude/agents/*.md`, parse frontmatter (e.g. `gray-matter`), validate with a schema (name matches `^[a-z0-9-]+$`, description non-empty).
 2. Resolve `model` to an API model ID: `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`, `fable` → `claude-fable-5-2`, `inherit`/missing → `claude-opus-5-5` (project default). Full IDs pass through if they are on an allow-list of known models.
-3. Write both outputs to `netlify/functions/_generated/` (bundled into functions, **not** into `dist/`, so even the agent list is only served to a logged-in console session by `/api/agents`):
-   - `agents.json`: `[{ name, description, model, modelLabel, personality, color }]`.
-   - `agents-prompts.json`: `{ name → systemPrompt }`, never sent to the browser.
+3. Write both outputs to `netlify/lib/_generated/` (outside the functions directory so Netlify never mistakes them for functions; bundled into functions, **not** into `dist/`, so even the agent list is only served to a logged-in console session by `/api/agents`):
+   - `agents.json`: `[{ name, displayName, description, model, modelLabel, personality, color, skills, knowledge }]` (`knowledge` = titles and paths of `knowledge/<name>/docs/*`).
+   - `agents-prompts.json`: `{ name → systemPrompt }` = agent body + preloaded skills + the agent's `knowledge/<name>/` folder (≤ 90,000 characters; the rest is listed so the agent can `read_file` it). Never sent to the browser.
 
 Because agents are read at build time, an approved change to `.claude/agents/*` shows up after the redeploy, which keeps the console consistent with the deployed code.
 
@@ -105,7 +105,7 @@ export const config: Config = {
 };
 ```
 
-(Exact SDK field names must be checked against the SDK version installed; this is a design sketch, not tested code.)
+(Design sketch. The implemented version is `netlify/functions/agents-chat.mts` + `netlify/lib/chat.ts`: `requireAdmin` (Supabase JWT, D7) replaces `requireSession`, and it is tested against a mock Claude API in `tests/functions/console.test.ts`.)
 
 ### Why not Managed Agents?
 
@@ -130,9 +130,9 @@ Tool results are data, not instructions: file contents can contain text that tri
 ```
 Agent calls propose_change
   → server validates (allow-list, size, count, path normalisation)
-  → store proposals/{id} = { agent, files, baseCommitSha, status: "pending", createdAt, sessionId }
+  → store proposals/{id} = { agent, files (with before/after), baseCommitSha, status: "pending", createdAt, createdBy }
   → UI shows unified diff (computed against baseCommitSha)
-User clicks Approve (POST /api/proposals/{id}/approve, CSRF-protected, re-auth if session > 15 min old)
+User clicks Approve (POST /api/proposals/{id}/approve, bearer token + Origin check; single-use via ETag compare-and-set)
   → server re-validates proposal (never trust the stored copy blindly)
   → GitHub: get ref heads/main → if head ≠ baseCommitSha, check none of the proposed files changed since; else mark "stale" and ask agent to rebase
   → create tree (base_tree = head tree) → create commit (parent = head) → update ref (fast-forward only, force=false)
@@ -164,23 +164,28 @@ Commit message format: `agent(<name>): <title>` + body with the summary, proposa
 
 | Threat | Control |
 |---|---|
-| Stranger uses the console / burns API credit | Password gate + signed session cookie; Netlify rate limit on login and chat; per-session and per-day token/USD budget in Blobs |
-| Brute-force the password | `rateLimit` on `/api/auth/login` (e.g. 5 per 60 s per IP) + exponential lockout counter in Blobs; long random password (≥ 16 chars) |
+| Stranger uses the console / burns API credit | Supabase sign-in, verified server-side in every function, and `app_metadata.role === "super_admin"` (D7); Netlify rate limit on chat and approve; per-session and per-day token/USD budget in Blobs |
+| Brute-force the password | Login is handled by Supabase Auth (its own rate limits apply; check them in the Supabase dashboard); long random password or Google sign-in; a stolen non-admin account still gets 403 |
 | API key or GitHub token leaks to the browser | Keys only in Netlify env vars with Functions scope, marked secret; never `VITE_`-prefixed; functions never echo env or raw upstream errors; CSP `connect-src` excludes `api.anthropic.com` and `api.github.com` so even injected JS cannot call them directly with a stolen key |
 | Agent (or prompt injection) changes something dangerous | **Write allow-list** + **deny-list**, validated at proposal and again at approval; human approval with a visible diff |
 | Agent escalates its own power | Deny writes to `netlify/functions/**`, `netlify/lib/**`, `netlify.toml`, `package.json`, lockfiles, `.github/**`, `.claude/**`, `scripts/**`, `docs/security*` |
 | Token used against other repos | Fine-grained PAT limited to **only this repository** |
-| CSRF on Approve | `SameSite=Strict` cookie + require `Origin` header equal to site origin + per-proposal CSRF token |
-| XSS steals session | `HttpOnly; Secure; SameSite=Strict` cookie; strict CSP (no inline script); render agent markdown with a sanitiser (e.g. DOMPurify) and never `innerHTML` raw output |
+| CSRF on Approve | Bearer token in a header (not a cookie) + require `Origin` header equal to the site origin |
+| XSS steals session | Strict CSP (no inline script, generated `connect-src`); agent output rendered as plain text with `textContent`, never `innerHTML` (lint gate); Supabase tokens are short-lived (see the sign-in trade-off below) |
 | Replay / stale proposals | Proposals expire after 24 h; approval is single-use (Blobs `onlyIfMatch` ETag on status change); fast-forward-only ref update |
 | Large/abusive payloads | Max 20 messages × 8 KB per request in, max 10 files × 100 KB per proposal |
 
-### Password gate
+### Sign-in: Supabase (D7, replaces the password gate)
 
-- Store only `CONSOLE_PASSWORD_HASH` (scrypt via Node `crypto.scrypt`, with salt and parameters in the string). Compare with `crypto.timingSafeEqual`.
-- On success, issue `session=<id>.<expiry>.<hmac>` signed with `SESSION_SECRET`, `Max-Age` 8 h, `HttpOnly; Secure; SameSite=Strict; Path=/api`. Store session ID in Blobs (strong consistency) so "log out everywhere" works by deleting the store keys.
-- The `/console` HTML can be public (it holds no secrets); every `/api/*` console endpoint checks the session. Netlify's own site password protection is not used, because the project is on the Free plan (D4).
-- Changing the password = update env var + redeploy (env changes need a deploy).
+- The browser signs in with `@supabase/supabase-js` (email + password, or "Continue with Google" with the PKCE flow and redirect back to `/console/`). `SUPABASE_URL` and `SUPABASE_ANON_KEY` are public values inlined into the console bundle at build time.
+- Every console request sends `Authorization: Bearer <Supabase access token>`. Each function calls `requireAdmin` (`netlify/lib/auth.ts`):
+  - Asymmetric tokens (ES256/RS256/EdDSA) are verified against the project's JWKS at `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, with issuer `<SUPABASE_URL>/auth/v1`, audience `authenticated`, expiry, and an algorithm allow-list (no `none`, no HS256 confusion).
+  - Legacy HS256 tokens are checked by asking Supabase Auth (`GET /auth/v1/user`), because we don't hold the JWT secret.
+  - Access requires `app_metadata.role === "super_admin"`. `user_metadata` is ignored because users can edit it. Missing token or bad signature → 401; valid user without the role → 403.
+- No service-role key and no JWT secret are used. Granting the role is a one-line SQL update on `auth.users.raw_app_meta_data` (see `/guide/`); the user then signs in again.
+- CSRF: auth is a bearer header, not a cookie, so browsers don't attach it cross-site; state-changing endpoints also require an `Origin` equal to the site origin.
+- Trade-off to note (security review): supabase-js keeps the session in `localStorage`, so an XSS bug could read the token. The strict CSP (no inline script, `connect-src` limited to Open-Meteo, Supabase and self), `textContent`-only rendering and the lint rule against `innerHTML` are the mitigations. The old "re-enter the password if the session is older than 15 minutes" step before Approve is not implemented with Supabase; the confirmation dialog remains.
+- The `/console/` HTML is public (it holds no secrets). Netlify's own site password protection is still not used (D4).
 
 ### Fine-grained personal access token ([GitHub docs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens))
 

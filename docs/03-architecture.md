@@ -11,7 +11,7 @@
  │ worker cache │        │                                                          │
  └──────┬───────┘        │  Functions (netlify/functions, TypeScript):              │
         │                │   /api/forecast        (optional proxy + CDN cache)      │
-        │ direct         │   /api/auth/login      password gate → session cookie    │
+        │ direct         │   (sign-in: Supabase Auth, hosted; JWT checked per fn D7)│
         ▼                │   /api/agents          list agents (from agents.json)    │
  api.open-meteo.com      │   /api/agents/chat     Claude API, streamed (≤ 60 s)     │
  marine-api.open-meteo   │   /api/jobs/start      → background fn (≤ 15 min)        │
@@ -47,7 +47,7 @@ The **public Beach Day app needs no server at all**: the browser calls Open-Mete
 /tests                  unit, function, e2e (Playwright)
 ```
 
-Framework choice (vanilla + Vite, Preact, React, Svelte…) is open. Recommendation: **Vite + a light framework (Preact or Svelte)**, because bundle size matters on phones and Vite has first-class Netlify support (`@netlify/vite-plugin` runs functions inside the Vite dev server).
+**Built (2026-12-01):** vanilla TypeScript + Vite multi-page, see [ADR 0001](adr/0001-vanilla-typescript-and-vite.md). The agent manifest is generated into `netlify/lib/_generated/` (not `dist/`). The original note follows: framework choice (vanilla + Vite, Preact, React, Svelte…) was open. Recommendation: **Vite + a light framework (Preact or Svelte)**, because bundle size matters on phones and Vite has first-class Netlify support (`@netlify/vite-plugin` runs functions inside the Vite dev server).
 
 ## 3.3 Netlify Functions facts that shape the design
 
@@ -83,10 +83,11 @@ From Netlify docs ([configuration defaults](https://docs.netlify.com/build/funct
 | `GITHUB_TOKEN` | Fine-grained PAT, this repo only (see [04](04-agent-console.md)) |
 | `GITHUB_REPO` | `juanjosevaldez/Cerro` |
 | `GITHUB_BRANCH` | `main` |
-| `CONSOLE_PASSWORD_HASH` | scrypt hash of the console password (never the plain password) |
-| `SESSION_SECRET` | 32+ random bytes for HMAC-signing session cookies |
+| `SUPABASE_URL` | Supabase project URL (public; build and functions), D7 |
+| `SUPABASE_ANON_KEY` | Supabase anon key (public; build and functions), D7 |
+| ~~`CONSOLE_PASSWORD_HASH`~~, ~~`SESSION_SECRET`~~ | Not used since D7 (Supabase replaced the password gate) |
 | `AGENT_DAILY_BUDGET_USD` | Soft spend cap enforced in code |
-| `JOB_RUNNER_SECRET` | Shared secret on the internal call from `/api/jobs/start` to the background function |
+| `JOB_RUNNER_SECRET` | Shared secret on the internal call from `/api/jobs/start` to the background function (background jobs are **not built yet**; not needed until they are) |
 
 ### Netlify Blobs ([docs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/))
 
@@ -100,7 +101,7 @@ Stores: `sessions`, `ratelimit`, `jobs`, `proposals`, `audit`.
 ### Rate limiting ([docs](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/))
 
 - Code-based: `export const config = { path, rateLimit: { windowLimit, windowSize, aggregateBy: ["ip", "domain"] } }`. `windowSize` max **180 s**. Over-limit requests get **429**.
-- Plan limits on rules: **2 per project** on Free/Starter/Personal, 5 on Pro/Enterprise. Spend them on `/api/auth/login` and `/api/agents/chat`; enforce everything else (per-session daily quotas, token budget) in code with Blobs counters.
+- Plan limits on rules: **2 per project** on Free/Starter/Personal, 5 on Pro/Enterprise. Since D7 login is Supabase's, so they are spent on `/api/agents/chat` (20/60 s) and `/api/proposals/:id/approve` (10/60 s); enforce everything else (per-session daily quotas, token budget) in code with Blobs counters.
 
 ## 3.4 Weather data path
 

@@ -54,7 +54,7 @@ test("agents list, chat with each model, propose, review the diff, approve -> co
   await expect(page.locator("#chat-log")).toContainText("Preparing a proposal…");
   const card = page.locator("#chat-log li.card");
   await expect(card).toContainText("Add a note to the docs index");
-  await expect(card).toContainText("1 files changed");
+  await expect(card).toContainText("1 file changed");
   await card.getByRole("button", { name: "Review changes" }).click();
 
   const review = page.getByRole("dialog", { name: /Review changes/ });

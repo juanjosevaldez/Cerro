@@ -155,6 +155,7 @@ describe("proposal -> approve -> one commit on main (mocked GitHub)", () => {
     expect(state.parents).toEqual([headBefore]);                                 // fast-forward, linear
     expect(state.message).toMatch(/^agent\(ux-designer-apple-hig\): Add a note to the docs index/);
     expect(state.message).toContain(`Proposal: ${p.id}`);
+    expect(state.message).not.toContain("@");                                  // no email in public history
     expect(state.readme).toContain("Note added by ux-designer-apple-hig");
 
     const again = await call("proposal-approve", `/api/proposals/${p.id}/approve`, { method: "POST", token: admin, params: { id: p.id } });
