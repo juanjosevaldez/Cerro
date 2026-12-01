@@ -87,12 +87,16 @@ export type RecoveryLookup =
 
 /**
  * Stuck-approve recovery: walk first parents from the branch head back to `baseCommitSha` (at most
- * `maxSteps` commits) looking for one whose message ENDS with this proposal's closing block. Approve
- * commits are linear fast-forwards, so first parents are enough. A message match alone is not proof
- * (B1): the caller must also check the content with `filesMatchAt`.
- * "absent" is returned only when the walk actually reached the base commit.
+ * `maxSteps` commits) looking for this proposal's commit. Approve commits are linear fast-forwards, so first
+ * parents are enough. A commit counts only if (B1) its message ENDS with the proposal's fixed closing block
+ * and every proposed file has exactly the proposed text in it. A message match without the content is logged
+ * and skipped, and the walk goes on. "absent" is returned only when the walk actually reached the base.
+ * The whole walk shares one RECOVERY_TIMEOUT_MS deadline (m2).
  */
-export async function findProposalCommit(proposalId: string, baseCommitSha: string, opts: { maxSteps?: number; signal?: AbortSignal } = {}): Promise<RecoveryLookup> {
+export async function findProposalCommit(
+  proposalId: string, baseCommitSha: string, files: { path: string; content: string | null }[],
+  opts: { maxSteps?: number; signal?: AbortSignal } = {},
+): Promise<RecoveryLookup> {
   const repo = config.githubRepo();
   const deadline = AbortSignal.timeout(RECOVERY_TIMEOUT_MS);
   const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
@@ -101,24 +105,23 @@ export async function findProposalCommit(proposalId: string, baseCommitSha: stri
   for (let i = 0; i < (opts.maxSteps ?? 50); i++) {
     if (sha === baseCommitSha) return { status: "absent" };
     const c = await ok<{ sha: string; message?: string; html_url?: string; parents?: { sha: string }[] }>(`/git/commits/${sha}`, { signal });
-    if (typeof c.message === "string" && c.message.trimEnd().endsWith(footer)) return { status: "found", sha, url: c.html_url ?? `https://github.com/${repo}/commit/${sha}` };
+    if (typeof c.message === "string" && c.message.trimEnd().endsWith(footer)) {
+      if (await filesMatchAt(files, sha, signal)) return { status: "found", sha, url: c.html_url ?? `https://github.com/${repo}/commit/${sha}` };
+      console.error("approve recovery: proposal line without matching content", { commit: sha });
+    }
     const parent = c.parents?.[0]?.sha;
     if (!parent) return { status: "inconclusive" };
     sha = parent;
   }
   return sha === baseCommitSha ? { status: "absent" } : { status: "inconclusive" };
 }
-
-/**
- * True when every proposed file has exactly the proposed text at `sha` (deleted files are absent).
- * This is the real B1 control: a commit only counts as this proposal's if its content landed.
- */
+/** True when every proposed file has exactly the proposed text at `sha` (null content = file absent). */
 export async function filesMatchAt(files: { path: string; content: string | null }[], sha: string, signal?: AbortSignal): Promise<boolean> {
   for (const f of files) if ((await readFileAt(f.path, sha, signal)) !== f.content) return false;
   return true;
 }
 
-export type CommitFile = { path: string; content: string | null; /** Text at baseCommitSha (null = did not exist). */ before: string | null };
+export type CommitFile ={ path: string; content: string | null; /** Text at baseCommitSha (null = did not exist). */ before: string | null };
 export type CommitResult = { status: "committed"; sha: string; url: string } | { status: "stale"; changed: string[] };
 
 /**

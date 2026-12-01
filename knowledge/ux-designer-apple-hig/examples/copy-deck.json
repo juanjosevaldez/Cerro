@@ -52,7 +52,7 @@
   "console.chat.error": "The agent couldn't answer. Try again in a moment.",
   "console.chat.continue": "The agent ran out of time for this reply. Send “continue” to let it carry on.",
   "console.chat.continueButton": "Continue",
-  "console.chat.discarded": "That reply was withdrawn. The agent's answer follows.",
+  "console.chat.discarded": "That reply was withdrawn.",
   "console.proposal.review": "Review changes",
   "console.proposal.files": "{n} files changed",
   "console.proposal.file": "1 file changed",

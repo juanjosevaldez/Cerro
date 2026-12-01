@@ -65,10 +65,10 @@ export const COPY = {
   "console.chat.error": "The agent couldn't answer. Try again in a moment.",
   // Server stopped the turn at about 50 s and sent a `continue` event.
   "console.chat.continue": "The agent ran out of time for this reply. Send “continue” to let it carry on.",
-  // Server sent `discard` after a mid-stream refusal; a fallback answer follows. Remove the withdrawn text from the transcript.
+  // Server sends `discard` only on a final refusal, followed by a `notice` that explains. No answer follows. Remove the withdrawn text from the transcript.
   // Button under the `continue` note. One tap sends "continue"; never automatic.
   "console.chat.continueButton": "Continue",
-  "console.chat.discarded": "That reply was withdrawn. The agent's answer follows.",
+  "console.chat.discarded": "That reply was withdrawn.",
 
   // Agent Console: proposals, Approve (D3: commits straight to main and redeploys the live app) and Reject
   "console.proposal.review": "Review changes",

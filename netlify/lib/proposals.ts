@@ -40,6 +40,9 @@ export function validateProposalInput(input: ProposalInput): { ok: true; title: 
     if (f.action === "delete") { out.push({ path, action: "delete", content: null }); continue; }
     if (typeof f.content !== "string") return { ok: false, error: `content required for ${path}` };
     if (Buffer.byteLength(f.content, "utf8") > LIMITS.maxFileBytes) return { ok: false, error: `${path} is larger than 100 KB` };
+    // UTF-8 text only: a lone surrogate would be stored as U+FFFD, so the committed file would not equal the
+    // proposal and stuck-approve recovery's content check could not recognise its own commit.
+    if (Buffer.from(f.content, "utf8").toString("utf8") !== f.content) return { ok: false, error: `${path} is not valid UTF-8 text` };
     out.push({ path, action: f.action, content: f.content });
   }
   if (rejected.length) return { ok: false, error: `Rejected paths (not allowed): ${rejected.join(", ")}` };
