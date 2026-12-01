@@ -327,6 +327,55 @@ test.describe("Approve when the answer never arrives", () => {
   });
 });
 
+test.describe("Approve against the mock's real failure modes", () => {
+  test("ref update applies, then GitHub answers 502 (end to end): the commit is on main and the UI ends on the committed state, never 'failed'", async ({ page }) => {
+    await openProposal(page);
+    const before = (await ghState(page)).head;
+    await page.request.post(`${MOCKS}/__mock/github/ref-update-applies-then`, { data: { status: 502 } });
+    await approveAndConfirm(page);
+    await expect(page.locator("#review-status")).toContainText(/Committed c\w{6}\./);
+    await expect(page.locator("#review-status")).not.toContainText(FAILED);
+    await expect(page.locator("#approve")).toBeDisabled();
+    await expect(page.locator("#reject")).toBeDisabled();
+    const state = await ghState(page);
+    expect(state.parents).toEqual([before]);                              // exactly one commit, never two
+  });
+
+  test("503 unavailable: re-fetched; still pending -> failed text, buttons back, no Reload", async ({ page }) => {
+    await openProposal(page);
+    await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 503, json: { error: "unavailable" } }));
+    await approveAndConfirm(page);
+    await expect(page.locator("#review-status")).toHaveText(FAILED);
+    await expect(page.locator("#approve")).toBeEnabled();
+    await expect(page.locator("#reject")).toBeEnabled();
+    await expect(page.locator("#review-reload")).toBeHidden();
+  });
+
+  test("503 unavailable and the re-fetch fails: failed text with Reload proposal visible", async ({ page }) => {
+    await openProposal(page);
+    await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 503, json: { error: "unavailable" } }));
+    await routeProposalGet(page, () => "abort");
+    await approveAndConfirm(page);
+    await expect(page.locator("#review-status")).toHaveText(FAILED);
+    await expect(page.locator("#review-reload")).toBeVisible();
+  });
+
+  test("503 with another code shows the unknown text", async ({ page }) => {
+    await openProposal(page);
+    await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 503, json: { error: "something_else" } }));
+    await routeProposalGet(page, () => "abort");
+    await approveAndConfirm(page);
+    await expect(page.locator("#review-status")).toHaveText(UNKNOWN);
+  });
+
+  test("stale with an empty file list names 'main'", async ({ page }) => {
+    await openProposal(page);
+    await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 409, json: { error: "stale", proposal: { id: "x", status: "stale", staleFiles: [], files: [] } } }));
+    await approveAndConfirm(page);
+    await expect(page.locator("#review-status")).toContainText("main changed since it was written");
+  });
+});
+
 test.describe("chat stream events", () => {
   test("discard clears the withdrawn text and says so; the next text is the answer", async ({ page }) => {
     await signIn(page);
