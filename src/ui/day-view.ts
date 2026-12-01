@@ -3,7 +3,31 @@ import type { DayResult, Verdict } from "../scoring/types.ts";
 import { formatHour } from "../scoring/score.ts";
 import { t, type CopyKey } from "../copy.ts";
 
-const ICON: Record<Verdict, string> = { great: "☀️", good: "🌤️", fair: "⛅", poor: "☁️", "no-go": "⛈️" };
+type ShapeSpec = [tag: "circle" | "path" | "line" | "polyline", attrs: Record<string, string>];
+const CLOUD = "M7 19a4 4 0 0 1-.6-7.96A6 6 0 0 1 17.8 9.6 4.7 4.7 0 0 1 17 19z";
+const RAYS_8 = ["12 2 12 4", "12 20 12 22", "2 12 4 12", "20 12 22 12", "4.9 4.9 6.3 6.3", "17.7 17.7 19.1 19.1", "4.9 19.1 6.3 17.7", "17.7 6.3 19.1 4.9"];
+const ray = (pts: string): ShapeSpec => { const [x1, y1, x2, y2] = pts.split(" "); return ["line", { x1: x1!, y1: y1!, x2: x2!, y2: y2! }]; };
+/** Original line icons (docs/design/verdict-badge.md). Shapes differ per verdict, so the icon never relies on colour. */
+const ICON_SHAPES: Record<Verdict | "insufficient", ShapeSpec[]> = {
+  great: [["circle", { cx: "12", cy: "12", r: "4" }], ...RAYS_8.map(ray)],
+  good: [["circle", { cx: "12", cy: "12", r: "4" }], ...RAYS_8.slice(0, 4).map(ray)],
+  fair: [["circle", { cx: "8", cy: "8", r: "3" }], ray("8 1.5 8 2.5"), ray("1.5 8 2.5 8"), ray("3.4 3.4 4.1 4.1"), ["path", { d: "M9 21a3.5 3.5 0 0 1-.5-6.96A5 5 0 0 1 18 12.8 4 4 0 0 1 17.5 21z" }]],
+  poor: [["path", { d: CLOUD }]],
+  "no-go": [["path", { d: "M17 15.5A4.7 4.7 0 0 0 17.8 9.6 6 6 0 0 0 6.4 11 4 4 0 0 0 7 15" }], ["polyline", { points: "13 12 10 16.5 14 16.5 11 21" }]],
+  insufficient: [["circle", { cx: "12", cy: "12", r: "9" }], ray("8 12 16 12")],
+};
+const SVG_NS = "http://www.w3.org/2000/svg";
+function verdictIcon(kind: Verdict | "insufficient"): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "1.25em", height: "1.25em", fill: "none", stroke: "currentColor", "stroke-width": "2",
+    "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(k, v);
+  for (const [tag, attrs] of ICON_SHAPES[kind]) {
+    const shape = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) shape.setAttribute(k, v);
+    svg.append(shape);
+  }
+  return svg;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: { className?: string; text?: string } = {}, ...children: Node[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -13,12 +37,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: { className?: 
   return e;
 }
 
-export function verdictBadge(v: Verdict): HTMLElement {
+export function verdictBadge(v: Verdict, insufficientData = false): HTMLElement {
   const badge = el("span", { className: "badge" });
-  badge.dataset.verdict = v;
-  const icon = el("span", { text: ICON[v] });
-  icon.setAttribute("aria-hidden", "true");
-  badge.append(icon, el("span", { text: t(`verdict.${v}` as CopyKey) }));
+  // Neutral style for "not enough data": it is not a no-go verdict. Sable styles [data-verdict="insufficient"].
+  badge.dataset.verdict = insufficientData ? "insufficient" : v;
+  badge.append(verdictIcon(insufficientData ? "insufficient" : v), el("span", { text: insufficientData ? t("day.insufficientData") : t(`verdict.${v}` as CopyKey) }));
   return badge;
 }
 
