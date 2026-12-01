@@ -184,3 +184,112 @@ describe("proposal -> approve -> one commit on main (mocked GitHub)", () => {
     expect((await call("proposal", "/api/proposals/../../x", { token: admin, params: { id: "../../x" } })).status).toBe(404);
   });
 });
+
+describe("Claude request shape, refusals and server-side fallback", () => {
+  it("opus and sonnet send fallbacks=default with the beta header; haiku sends neither", async () => {
+    for (const [agent, expectFallback] of [["security-engineer", true], ["qa-engineer", true], ["open-meteo-integration", false]] as const) {
+      const before = mocks.anthropicRequests.length;
+      await sse(await chat(agent, "Hi"));
+      const body = mocks.anthropicRequests[before];
+      const beta = mocks.anthropicHeaders[before].beta;
+      expect(body.betas).toBeUndefined();                                       // the SDK moves betas into the header
+      if (expectFallback) { expect(body.fallbacks).toBe("default"); expect(beta).toContain("server-side-fallback-2026-07-01"); }
+      else { expect(body.fallbacks).toBeUndefined(); expect(beta).toBeNull(); }
+      expect(body.output_config).toEqual({ effort: "low" });
+      expect(body.tools.every((t: any) => t.strict === true && t.input_schema.additionalProperties === false)).toBe(true);
+    }
+  });
+  it("a mid-stream refusal tells the browser to discard the partial text", async () => {
+    const ev = await sse(await chat("qa-engineer", "please refuse this"));
+    const names = ev.map((e) => e.event);
+    expect(names.indexOf("discard")).toBeGreaterThan(names.indexOf("text"));
+    expect(ev.find((e) => e.event === "notice")!.data.message).toMatch(/declined/);
+    expect(names.at(-1)).toBe("done");
+    expect(JSON.stringify(ev)).not.toContain("stop_details");                    // no raw upstream detail
+  });
+  it("a fallback hop streams both parts and bills each attempt at its own model's price", async () => {
+    const ev = await sse(await chat("qa-engineer", "trigger a fallback"));
+    expect(ev.filter((e) => e.event === "text").map((e) => e.data.delta).join("")).toBe("Before the hop. After the hop.");
+    const { costUsd } = await import("../../netlify/lib/cost.ts");
+    const usd = costUsd("claude-sonnet-5-5", { input_tokens: 1000, output_tokens: 20, iterations: [
+      { model: "claude-sonnet-5-5", input_tokens: 1000, output_tokens: 5 }, { model: "claude-opus-5-5", input_tokens: 1000, output_tokens: 20 }] });
+    expect(usd).toBeCloseTo((1000 * 2 + 5 * 10 + 1000 * 4 + 20 * 20) / 1e6, 9);
+    expect(costUsd("claude-unknown-9", { input_tokens: 1_000_000 })).toBe(8);   // unknown model: highest known price
+  });
+  it("echoes fallback turns per the guide: drop thinking and tool_use before the final fallback block", async () => {
+    const { echoContent } = await import("../../netlify/lib/chat.ts");
+    const plain = [{ type: "thinking", thinking: "x", signature: "s" }, { type: "text", text: "a" }];
+    expect(echoContent(plain)).toEqual(plain);
+    const hop = [{ type: "thinking" }, { type: "text", text: "a" }, { type: "tool_use", id: "t1" }, { type: "fallback" }, { type: "thinking" }, { type: "tool_use", id: "t2" }];
+    expect(echoContent(hop).map((b) => b.type)).toEqual(["text", "fallback", "thinking", "tool_use"]);
+  });
+});
+
+describe("approve hardening", () => {
+  async function propose(): Promise<any> {
+    const ev = await sse(await chat("ux-designer-apple-hig", "Please propose a docs change"));
+    return ev.find((e) => e.event === "proposal")!.data;
+  }
+  it("needs a sign-in within 15 minutes; an older one gets 401 reauth_required and writes nothing", async () => {
+    const p = await propose();
+    const head = mocks.gh.head;
+    const old = await mocks.signToken("admin@example.test", { authAgeSec: 16 * 60 });
+    const r = await call("proposal-approve", `/api/proposals/${p.id}/approve`, { method: "POST", token: old, params: { id: p.id } });
+    expect(r.status).toBe(401);
+    expect((await r.json()).error).toBe("reauth_required");
+    expect(mocks.gh.head).toBe(head);
+    const view = await (await call("proposal", `/api/proposals/${p.id}`, { token: admin, params: { id: p.id } })).json();
+    expect(view.proposal.status).toBe("pending");                                // still approvable after re-auth
+  });
+  it("commits on the new head when main moved but the proposed file did not change", async () => {
+    const p = await propose();
+    await fetch(`${mocks.url}/__mock/github/move-head`, { method: "POST", body: JSON.stringify({ path: "docs/other-note.md", content: "unrelated\n" }) });
+    const moved = mocks.gh.head;
+    const r = await call("proposal-approve", `/api/proposals/${p.id}/approve`, { method: "POST", token: admin, params: { id: p.id } });
+    expect(r.status).toBe(200);
+    const state = await (await fetch(`${mocks.url}/__mock/github/state`)).json();
+    expect(state.parents).toEqual([moved]);                                       // fast-forward on top of the new head
+  });
+  it("commit messages carry no email addresses, trailers or control characters", async () => {
+    const { commitMessage } = await import("../../netlify/lib/proposals.ts");
+    const m = commitMessage({ id: "p_x", agent: "qa-engineer", title: "Fix\nthing for a@b.co",
+      summary: "Details.\nCo-authored-by: Someone <someone@example.com>\nSigned-off-by: x <x@y.org>\u0007" });
+    expect(m).not.toMatch(/@/);
+    expect(m).not.toMatch(/-by:/i);
+    expect(m).not.toMatch(/\u0007/);
+    expect(m.split("\n")[0]).toBe("agent(qa-engineer): Fix thing for [email removed]");
+    expect(m).toMatch(/Proposal: p_x\nApproved via Agent Console$/);
+  });
+});
+
+describe("build-agents fails loudly", () => {
+  async function tmpRepo(agent: string, skill?: { name: string; body: string }) {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const root = mkdtempSync(join(tmpdir(), "agents-"));
+    mkdirSync(join(root, ".claude/agents"), { recursive: true });
+    writeFileSync(join(root, ".claude/agents/x-agent.md"), agent);
+    if (skill) { mkdirSync(join(root, ".claude/skills", skill.name), { recursive: true }); writeFileSync(join(root, ".claude/skills", skill.name, "SKILL.md"), skill.body); }
+    return root;
+  }
+  // @ts-expect-error plain JS build script
+  const load = () => import("../../scripts/build-agents.mjs");
+  it("every real agent maps to a known model id", async () => {
+    const { buildAgents } = await load();
+    const { cards, errors } = buildAgents();
+    expect(errors).toEqual([]);
+    expect(cards).toHaveLength(13);
+    expect(new Set(cards.map((c: any) => c.model))).toEqual(new Set(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]));
+    expect(cards.find((c: any) => c.name === "open-meteo-integration").model).toBe("claude-haiku-5-5");
+  });
+  it("unknown model, missing skill and non-preloadable skill are errors", async () => {
+    const { buildAgents } = await load();
+    const head = (extra: string) => `---\nname: x-agent\ndescription: test\n${extra}---\n\n## Personality\nHi`;
+    expect(buildAgents({ root: await tmpRepo(head("model: gpt-9\n")) }).errors[0]).toMatch(/unknown model "gpt-9"/);
+    expect(buildAgents({ root: await tmpRepo(head("skills:\n  - nope\n")) }).errors[0]).toMatch(/skill "nope" not found/);
+    const locked = { name: "locked", body: "---\nname: locked\ndescription: d\ndisable-model-invocation: true\n---\nbody" };
+    expect(buildAgents({ root: await tmpRepo(head("skills:\n  - locked\n"), locked) }).errors[0]).toMatch(/cannot be preloaded/);
+    expect(buildAgents({ root: await tmpRepo(head("model: fable\n")) }).cards[0].model).toBe("claude-fable-5-2");
+  });
+});

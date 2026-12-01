@@ -10,9 +10,12 @@ import { APPROVE_MAX_AUTH_AGE_SEC, authTime, isRecentAuth, isSuperAdmin, require
 import { originAllowed, readJson, SECURITY_HEADERS } from "../../netlify/lib/http.ts";
 
 describe("write allow-list", () => {
-  it("allows app code, tests and docs", () => {
-    for (const p of ["src/scoring/score.ts", "src/ui/day-view.ts", "public/icons/icon-192.png", "tests/unit/x.test.ts", "docs/design/today.md"]) expect(checkWritePath(p)).toEqual({ ok: true });
+  it("allows app code (outside scoring), public assets and docs", () => {
+    for (const p of ["src/ui/day-view.ts", "src/copy.ts", "public/icons/icon-192.png", "docs/design/today.md"]) expect(checkWritePath(p)).toEqual({ ok: true });
   });
+  it.each(["src/scoring/score.ts", "src/scoring/types.ts", "src/Scoring/score.ts", "tests/unit/x.test.ts", "tests/unit/security.test.ts",
+    "tests/functions/console.test.ts", "tests/e2e/console.spec.ts", "src/ui/day-view.test.ts", "src/ui/x.spec.tsx", "src/ui/__tests__/a.ts"])(
+    "scoring and tests need a pull request, not console Approve: %s is denied", (p) => expect(checkWritePath(p)).toEqual({ ok: false, why: "denied" }));
   it.each([
     ["netlify/functions/agents-chat.mts", "denied"], ["netlify/lib/auth.ts", "denied"], ["netlify.toml", "denied"], ["package.json", "denied"],
     ["package-lock.json", "denied"], [".github/workflows/ci.yml", "denied"], [".claude/agents/orchestrator.md", "denied"],

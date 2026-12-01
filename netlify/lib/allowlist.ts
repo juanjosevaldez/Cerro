@@ -5,7 +5,6 @@ import { posix } from "node:path";
 export const WRITE_ALLOW = [
   /^src\/(?!.*\.env).+\.(ts|tsx|js|jsx|css|html|json|svg)$/,
   /^public\/(?!sw\.js$).+\.(png|svg|webmanifest|json|txt)$/,
-  /^tests\/.+\.(ts|js|json)$/,
   /^docs\/(?!security).+\.md$/,
 ];
 export const WRITE_DENY = [
@@ -14,6 +13,9 @@ export const WRITE_DENY = [
   /(^|\/)_(headers|redirects)(\.|$)/i,            // Netlify routing/header files (would override the CSP)
   /(^|\/)sw\.(js|ts|mjs)$/i,                          // service worker: controls every page offline
   /^knowledge\//, /^netlify\b/i,
+  // Scoring and tests need beach-conditions-analyst + qa-engineer review (CLAUDE.md), which one Approve click
+  // can't give; and tests are the build gate for that same commit (D3). Change them through a pull request.
+  /^src\/scoring\//i, /^tests\//i, /\.(test|spec)\.[cm]?[jt]sx?$/i, /(^|\/)__tests__\//i,
 ];
 /** Reads are wider than writes but never secrets-bearing or generated paths. */
 export const READ_DENY = [/(^|\/)\.env/i, /(^|\/)node_modules(\/|$)/, /^netlify\/lib\/_generated\//, /^dist(\/|$)/, /(^|\/)\.git(\/|$)/, /\.(pem|key|p12|pfx)$/i, /(^|\/)\.npmrc$/i];
