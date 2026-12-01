@@ -66,10 +66,44 @@
   </ul>
 
   <h2>Works offline</h2>
-  <p>Beach Day installs like an app. It keeps the last forecast it downloaded, so it still opens without a connection and tells you how old the forecast is.</p>
+  <p>Beach Day installs like an app. On Android, tap <strong>Install app</strong> when it appears. On iPhone and iPad, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. The app keeps the last forecast it downloaded, so it still opens without a connection and tells you how old the forecast is.</p>
 
   <h2>The Agent Console</h2>
-  <p>The <a href="/console/">Agents</a> page is for the project's admins. It lists the AI agents that help build Beach Day, lets an admin chat with them, and lets an agent propose code changes. Nothing changes until an admin reviews the diff and approves it; then the change is committed to GitHub and Netlify redeploys the site.</p>
+  <p>The <a href="/console/">Agents</a> page is for the project's admins. It is where the AI agent team can be asked questions and can suggest changes to this app. Here is how it works, step by step:</p>
+  <ol>
+    <li><strong>Sign in.</strong> Use your email and password, or <strong>Continue with Google</strong>. Sign-in is handled by Supabase. Only accounts with the <code>super_admin</code> role can go further. Any other account sees a message saying it can't use the console.</li>
+    <li><strong>Pick an agent.</strong> The list shows each agent's name, model and personality, with the skills and knowledge notes it reads first.</li>
+    <li><strong>Chat.</strong> The agent answers using the Claude API. It can read project files and suggest a change, but it can't write anything itself.</li>
+    <li><strong>Review the proposal.</strong> A suggested change appears as a card with a title, a summary and the number of files. <strong>Review changes</strong> shows every added and removed line, marked with + and −.</li>
+    <li><strong>Approve or reject.</strong> <strong>Reject</strong> discards the proposal and nothing is committed. <strong>Approve</strong> first asks you to confirm, because it commits straight to <code>main</code> and Netlify then redeploys the live app for everyone. There is no preview step.</li>
+    <li><strong>Check the result.</strong> The page shows the commit ID with a link to GitHub. If a file changed after the agent wrote its proposal, Approve stops and tells you to ask the agent to update it.</li>
+  </ol>
+  <p>If a change turns out to be wrong, open <strong>Deploys</strong> in Netlify and publish the previous deploy, then revert the commit on <code>main</code>.</p>
+
+  <h2>The agent team</h2>
+  <p>Thirteen agents work on Beach Day. Each has a name, a model and its own knowledge folder. Four use Claude Opus 5.5 for the hardest and riskiest jobs, eight use Claude Sonnet 5.5, and one uses Claude Haiku 5.5 for a small, well-defined job. They hand work to each other only through the orchestrator.</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Agent team table">
+  <table>
+    <caption class="visually-hidden">The 13 agents, their names, models and jobs</caption>
+    <thead><tr><th scope="col">Name</th><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Job</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Marina</th><td><code>orchestrator</code></td><td>Opus</td><td>Plans the work, runs experts in parallel and decides when it's done</td></tr>
+      <tr><th scope="row">Ines</th><td><code>software-architect</code></td><td>Opus</td><td>System design, data contracts and decision records</td></tr>
+      <tr><th scope="row">Vera</th><td><code>security-engineer</code></td><td>Opus</td><td>Sign-in, secrets, allow-lists and prompt-injection defences</td></tr>
+      <tr><th scope="row">Rafael</th><td><code>agent-console-engineer</code></td><td>Opus</td><td>Console chat, proposals and the Approve-to-commit flow</td></tr>
+      <tr><th scope="row">Theo</th><td><code>agent-builder</code></td><td>Sonnet</td><td>Builds and improves the agents and skills</td></tr>
+      <tr><th scope="row">Coral</th><td><code>beach-conditions-analyst</code></td><td>Sonnet</td><td>Scoring model, thresholds, beach list and safety wording</td></tr>
+      <tr><th scope="row">Kai</th><td><code>pwa-mobile-engineer</code></td><td>Sonnet</td><td>Install, offline and the service worker</td></tr>
+      <tr><th scope="row">Lena</th><td><code>frontend-engineer</code></td><td>Sonnet</td><td>Builds the screens from the designs</td></tr>
+      <tr><th scope="row">Sable</th><td><code>ui-designer-apple-liquid-glass</code></td><td>Sonnet</td><td>Visual design and design tokens</td></tr>
+      <tr><th scope="row">Wren</th><td><code>ux-designer-apple-hig</code></td><td>Sonnet</td><td>Flows, wording and accessibility</td></tr>
+      <tr><th scope="row">Petra</th><td><code>qa-engineer</code></td><td>Sonnet</td><td>Tests, quality checks and release sign-off</td></tr>
+      <tr><th scope="row">Dex</th><td><code>netlify-engineer</code></td><td>Sonnet</td><td>Netlify setup, builds, environment variables and deploys</td></tr>
+      <tr><th scope="row">Milo</th><td><code>open-meteo-integration</code></td><td>Haiku</td><td>The Open-Meteo forecast and marine data client</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Want to set it up yourself? Follow the <a href="/guide/">setup and deploy guide</a>. Every source is on the <a href="/resources/">resources page</a>.</p>
   </article>
 </main>
 <footer class="site-footer">

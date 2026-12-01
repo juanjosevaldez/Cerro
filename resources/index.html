@@ -28,17 +28,19 @@
 <main id="main">
 <article class="prose">
   <h1>Resources</h1>
-  <p>Every link the project relies on.</p>
+  <p>Every link the project relies on. Beach Day rates comfort, not safety, so start with the safety sources before you swim.</p>
 
   <h2>This project</h2>
   <ul>
     <li><a href="/guide/">Step-by-step setup and deploy guide</a> – Supabase, GitHub token, Netlify and first deploy</li>
+    <li><a href="/how-it-works/">How Beach Day works</a> – scoring, the Agent Console and the agent team</li>
     <li><a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">Source code on GitHub (juanjosevaldez/Cerro)</a></li>
     <li><a href="https://mcp-api.netlify.app/" rel="noopener">mcp-api.netlify.app</a> – API directory used to find the data sources</li>
   </ul>
 
   <h2>Weather and marine data</h2>
   <ul>
+    <li><a href="https://open-meteo.com/" rel="noopener">Open-Meteo home page</a></li>
     <li><a href="https://open-meteo.com/en/docs" rel="noopener">Open-Meteo Forecast API</a></li>
     <li><a href="https://open-meteo.com/en/docs/marine-weather-api" rel="noopener">Open-Meteo Marine API</a></li>
     <li><a href="https://open-meteo.com/en/terms" rel="noopener">Open-Meteo terms and attribution (CC BY 4.0)</a></li>
@@ -50,6 +52,7 @@
     <li><a href="https://www.weather.gov/safety/ripcurrent-forecasts" rel="noopener">NWS rip current forecasts</a></li>
     <li><a href="https://www.weather.gov/mlb/lightning_rules" rel="noopener">NWS lightning rules</a></li>
     <li><a href="https://www.weather.gov/ama/heatindex" rel="noopener">NWS heat index</a></li>
+    <li><a href="https://www.weather.gov/mlb/heat_threat" rel="noopener">NWS Melbourne heat threat guidance</a></li>
     <li><a href="https://www.epa.gov/sunsafety/uv-index-scale-0" rel="noopener">EPA UV Index scale</a></li>
     <li><a href="https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0300-0399/0380/Sections/0380.276.html" rel="noopener">Florida Statutes 380.276 (beach warning flags)</a></li>
   </ul>
@@ -57,7 +60,12 @@
   <h2>Hosting: Netlify</h2>
   <ul>
     <li><a href="https://docs.netlify.com/build/functions/overview/" rel="noopener">Netlify Functions</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/get-started/" rel="noopener">Get started with Netlify Functions</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/api" rel="noopener">Functions API</a></li>
     <li><a href="https://docs.netlify.com/build/functions/configuration" rel="noopener">Functions configuration and limits</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/background-functions/" rel="noopener">Background functions</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/lambda-compatibility/" rel="noopener">Lambda compatibility</a></li>
+    <li><a href="https://docs.netlify.com/build/functions/usage-and-billing" rel="noopener">Functions usage and billing</a></li>
     <li><a href="https://docs.netlify.com/build/functions/environment-variables" rel="noopener">Environment variables and functions</a></li>
     <li><a href="https://docs.netlify.com/build/data-and-storage/netlify-blobs/" rel="noopener">Netlify Blobs</a></li>
     <li><a href="https://docs.netlify.com/manage/routing/headers/" rel="noopener">Custom headers</a></li>
@@ -76,7 +84,10 @@
 
   <h2>Agents: Claude API and Claude Code</h2>
   <ul>
+    <li><a href="https://platform.claude.com/" rel="noopener">Claude Console (API keys and spend limits)</a></li>
     <li><a href="https://platform.claude.com/docs/en/api/messages" rel="noopener">Claude Messages API</a></li>
+    <li><a href="https://platform.claude.com/docs/en/api/messages/create" rel="noopener">Create a message</a></li>
+    <li><a href="https://platform.claude.com/docs/en/api/errors" rel="noopener">Claude API errors</a></li>
     <li><a href="https://platform.claude.com/docs/en/about-claude/models/overview" rel="noopener">Claude models overview</a></li>
     <li><a href="https://platform.claude.com/docs/en/build-with-claude/streaming" rel="noopener">Streaming</a></li>
     <li><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview" rel="noopener">Tool use</a></li>
@@ -91,19 +102,53 @@
     <li><a href="https://docs.github.com/en/rest/git/commits" rel="noopener">Git commits API</a></li>
     <li><a href="https://docs.github.com/en/rest/git/refs" rel="noopener">Git references API</a></li>
     <li><a href="https://docs.github.com/en/rest/repos/contents" rel="noopener">Repository contents API</a></li>
+    <li><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets" rel="noopener">About repository rulesets</a></li>
   </ul>
 
-  <h2>Web app, design and accessibility</h2>
+  <h2>Web app: install, offline and build</h2>
   <ul>
     <li><a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable" rel="noopener">MDN: Making PWAs installable</a></li>
+    <li><a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest" rel="noopener">MDN: Web app manifest</a></li>
     <li><a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Offline_and_background_operation" rel="noopener">MDN: Offline and background operation</a></li>
+    <li><a href="https://web.dev/learn/pwa/installation-prompt" rel="noopener">web.dev: Installation prompt</a></li>
+    <li><a href="https://web.dev/learn/pwa/caching" rel="noopener">web.dev: Caching</a></li>
     <li><a href="https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/" rel="noopener">WebKit: Home Screen web apps on iOS</a></li>
+    <li><a href="https://capacitorjs.com/docs" rel="noopener">Capacitor (if the app ever needs an App Store listing)</a></li>
+    <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Streams_API/Using_readable_streams" rel="noopener">MDN: Using readable streams</a></li>
+    <li><a href="https://vite.dev/guide/" rel="noopener">Vite guide</a></li>
+    <li><a href="https://vite.dev/guide/env-and-mode" rel="noopener">Vite: Env variables and modes</a></li>
+  </ul>
+
+  <h2>Design and accessibility</h2>
+  <ul>
     <li><a href="https://developer.apple.com/design/human-interface-guidelines/materials" rel="noopener">Apple HIG: Materials (Liquid Glass)</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/color" rel="noopener">Apple HIG: Color</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/typography" rel="noopener">Apple HIG: Typography</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/tab-bars" rel="noopener">Apple HIG: Tab bars</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/sheets" rel="noopener">Apple HIG: Sheets</a></li>
     <li><a href="https://developer.apple.com/design/human-interface-guidelines/writing" rel="noopener">Apple HIG: Writing</a></li>
+    <li><a href="https://developer.apple.com/design/human-interface-guidelines/accessibility" rel="noopener">Apple HIG: Accessibility</a></li>
     <li><a href="https://www.w3.org/WAI/WCAG22/quickref/" rel="noopener">WCAG 2.2 quick reference</a></li>
+    <li><a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions" rel="noopener">MDN: ARIA live regions</a></li>
+  </ul>
+
+  <h2>Security</h2>
+  <ul>
     <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html" rel="noopener">OWASP Content Security Policy cheat sheet</a></li>
-    <li><a href="https://vite.dev/guide/" rel="noopener">Vite</a></li>
+    <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html" rel="noopener">OWASP CSRF prevention cheat sheet</a></li>
+    <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html" rel="noopener">OWASP password storage cheat sheet</a></li>
+    <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html" rel="noopener">OWASP session management cheat sheet</a></li>
+    <li><a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/" rel="noopener">OWASP LLM01: Prompt injection</a></li>
+  </ul>
+
+  <h2>Testing and project records</h2>
+  <ul>
     <li><a href="https://playwright.dev/docs/intro" rel="noopener">Playwright</a></li>
+    <li><a href="https://playwright.dev/docs/accessibility-testing" rel="noopener">Playwright: Accessibility testing</a></li>
+    <li><a href="https://playwright.dev/docs/best-practices" rel="noopener">Playwright: Best practices</a></li>
+    <li><a href="https://playwright.dev/docs/emulation" rel="noopener">Playwright: Emulation</a></li>
+    <li><a href="https://playwright.dev/docs/mock" rel="noopener">Playwright: Mocking APIs</a></li>
+    <li><a href="https://adr.github.io/" rel="noopener">Architecture decision records</a></li>
   </ul>
   </article>
 </main>

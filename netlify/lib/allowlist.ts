@@ -10,16 +10,21 @@ export const WRITE_ALLOW = [
 ];
 export const WRITE_DENY = [
   /^netlify\//, /^netlify\.toml$/, /^package(-lock)?\.json$/, /^pnpm-lock\.yaml$/,
-  /^\.github\//, /^\.claude\//, /^scripts\//, /(^|\/)\.env/, /(^|\/)\./,
+  /^\.github\//, /^\.claude\//, /^scripts\//, /(^|\/)\.env/i, /(^|\/)\./,
+  /(^|\/)_(headers|redirects)(\.|$)/i,            // Netlify routing/header files (would override the CSP)
+  /(^|\/)sw\.(js|ts|mjs)$/i,                          // service worker: controls every page offline
+  /^knowledge\//, /^netlify\b/i,
 ];
 /** Reads are wider than writes but never secrets-bearing or generated paths. */
-export const READ_DENY = [/(^|\/)\.env/, /(^|\/)node_modules\//, /^netlify\/lib\/_generated\//, /^dist\//, /(^|\/)\.git\//, /\.(pem|key|p12)$/i];
+export const READ_DENY = [/(^|\/)\.env/i, /(^|\/)node_modules(\/|$)/, /^netlify\/lib\/_generated\//, /^dist(\/|$)/, /(^|\/)\.git(\/|$)/, /\.(pem|key|p12|pfx)$/i, /(^|\/)\.npmrc$/i];
+/** Paths are plain ASCII names: no spaces, control characters, `%`, `\\`, quotes or Unicode look-alikes. */
+const SAFE_CHARS = /^[A-Za-z0-9._@+\/-]+$/;
 
 export type PathCheck = { ok: true } | { ok: false; why: string };
 
 function basic(p: unknown): PathCheck {
   if (typeof p !== "string" || p.length === 0 || p.length > 200) return { ok: false, why: "length" };
-  if (/[\0\\]/.test(p) || /%[0-9a-f]{2}/i.test(p)) return { ok: false, why: "forbidden characters or encoding" };
+  if (/[\0\\]/.test(p) || /%[0-9a-f]{2}/i.test(p) || !SAFE_CHARS.test(p)) return { ok: false, why: "forbidden characters or encoding" };
   if (p.startsWith("/") || p.split("/").includes("..")) return { ok: false, why: "absolute or traversal" };
   if (posix.normalize(p) !== p) return { ok: false, why: "not normalised" };
   return { ok: true };

@@ -1,56 +1,130 @@
-/* Beach Day design tokens (Sable, ui-designer-apple-liquid-glass). Light default; dark via prefers-color-scheme.
-   Source: knowledge/ui-designer-apple-liquid-glass/examples/tokens.css, contrast-checked by its example 01. */
+/* Beach Day design tokens (Sable, ui-designer-apple-liquid-glass).
+   Light is the default. Dark follows prefers-color-scheme, or is forced with <html data-theme="dark">
+   (and light with data-theme="light"). Increased contrast follows prefers-contrast: more.
+
+   Rules the components rely on:
+   - Verdict colours mean verdicts only; --color-accent means "interactive" only; --color-danger means errors
+     and destructive actions only (HIG Color: one meaning per colour).
+   - Text on glass uses --color-text only. --color-text-secondary is NOT guaranteed on glass over the worst
+     background (dark: 3.6:1 over white). Put secondary text on solid surfaces.
+   - Component CSS uses these tokens, not raw hex/px values. */
+
 :root {
-  --color-bg: #f5f1e8;            /* sand, content layer (solid) */
+  color-scheme: light dark;
+
+  /* Surfaces and text (content layer is always solid) */
+  --color-bg: #f5f1e8;              /* sand */
   --color-surface: #ffffff;
   --color-text: #1d1d1f;
   --color-text-secondary: #55565a;
-  --color-accent: #0a6b94;        /* interactive only */
-  --color-border: #8a8a8e;
+  --color-accent: #0a6b94;          /* interactive only */
+  --color-on-accent: #ffffff;       /* text/icons on an accent fill */
+  --color-accent-wash: #e3f0f6;     /* tinted fill (own chat messages) */
+  --color-accent-tint: rgba(10, 107, 148, 0.12); /* hover wash on glass */
+  --color-danger: #b3261e;          /* errors and destructive actions only */
+  --color-border: #7d7d82;          /* UI component edges: 4.1:1 on surface, 3.5:1 on bg */
+  --color-hairline: rgba(60, 60, 67, 0.2);       /* decorative dividers, not required for understanding */
 
+  /* Verdicts: fill + paired text colour. Always rendered with an icon and a text label. */
   --verdict-great: #1f7a3a;  --verdict-great-text: #ffffff;
   --verdict-good: #2f6db3;   --verdict-good-text: #ffffff;
   --verdict-fair: #8a5a00;   --verdict-fair-text: #ffffff;
   --verdict-poor: #b3261e;   --verdict-poor-text: #ffffff;
   --verdict-nogo: #3a3a3c;   --verdict-nogo-text: #ffffff;
 
-  --glass-fill: rgba(255, 255, 255, 0.78);   /* regular variant: legibility first */
+  /* Glass: navigation and chrome only. Regular variant, legibility first. */
+  --glass-fill: rgba(255, 255, 255, 0.78);
   --glass-blur: 20px;
-  --glass-edge: rgba(255, 255, 255, 0.6);
-  --glass-solid: #ffffff;                    /* fallback when blur is unavailable or transparency is reduced */
+  --glass-saturate: 180%;
+  --glass-edge: rgba(255, 255, 255, 0.6);        /* inner top highlight */
+  --glass-solid: #ffffff;                        /* fallback: no backdrop-filter, reduced transparency, more contrast */
+  --scrim: rgba(0, 0, 0, 0.35);                  /* dimming behind sheets (HIG: 35%) */
 
+  /* Brand mark (logo art, same in light and dark) */
+  --brand-ocean: #0a6b94;
+  --brand-sun: #ffd166;
+
+  /* Type: system stack, rem so browser text size applies. Body 17 px matches the HIG iOS default. */
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-size-body: 1.0625rem;               /* 17 px at default browser size (HIG iOS default) */
-  --font-size-min: 0.6875rem;                /* 11 px, HIG minimum */
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --radius-l: 22px; --radius-pill: 999px;
-  --target-min: 44px;                        /* HIG default control size */
-  --motion-base: 250ms;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size-xs: 0.8125rem;   /* 13 px */
+  --font-size-sm: 0.9375rem;   /* 15 px */
+  --font-size-md: 1.0625rem;   /* 17 px body */
+  --font-size-lg: 1.25rem;     /* 20 px */
+  --font-size-xl: 1.375rem;    /* 22 px, verdict on the Today card */
+  --font-size-2xl: 1.75rem;    /* 28 px, page title */
+  --font-size-3xl: 2rem;       /* 32 px, score */
+  --font-size-body: var(--font-size-md);
+  --font-size-small: var(--font-size-sm);
+  --font-size-large: var(--font-size-lg);
+  --font-size-title: var(--font-size-2xl);
+  --font-size-min: 0.6875rem;  /* 11 px, HIG minimum; nothing in the app uses it */
+
+  /* Space: 4 px base, in rem so it scales with text size */
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.5rem;  --space-6: 2rem;   --space-7: 3rem;    --space-8: 4rem;
+
+  --radius-s: 8px; --radius-m: 14px; --radius-l: 22px; --radius-pill: 999px;
+  --target-min: 44px;           /* HIG default control size */
+  --max-width: 44rem;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.18);
+  --shadow-card: var(--shadow-2);
+
+  --focus-ring: 3px solid var(--color-accent);   /* >= 3:1 on bg, surface and on glass over black/white */
+
+  --motion-fast: 150ms; --motion-base: 250ms; --motion-slow: 350ms;
+
+  --diff-add-bg: #e6f4ea; --diff-del-bg: #fbe9e7;
 }
+
+/* Dark: OS preference, unless the page forces light. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --color-bg: #0b1418; --color-surface: #16232a; --color-text: #f2f2f7; --color-text-secondary: #b8bcc2;
-    --color-accent: #6cc4ea; --color-border: #7c8790;
+    --color-accent: #6cc4ea; --color-on-accent: #0b1418; --color-accent-wash: #1c3540; --color-accent-tint: rgba(108, 196, 234, 0.18);
+    --color-danger: #ff8a80; --color-border: #7c8790; --color-hairline: rgba(235, 235, 245, 0.18);
     --verdict-great: #5fd17f; --verdict-great-text: #08200f;
     --verdict-good: #7fb4ff;  --verdict-good-text: #08182e;
     --verdict-fair: #f2c14e;  --verdict-fair-text: #2a1d00;
     --verdict-poor: #ff8a80;  --verdict-poor-text: #330705;
     --verdict-nogo: #c7c7cc;  --verdict-nogo-text: #1c1c1e;
     --glass-fill: rgba(22, 35, 42, 0.74); --glass-edge: rgba(255, 255, 255, 0.12); --glass-solid: #16232a;
+    --shadow-1: none; --shadow-2: none; --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5); --shadow-card: none;
+    --diff-add-bg: #12301d; --diff-del-bg: #3a1714;
   }
 }
-@media (prefers-reduced-motion: reduce) { :root { --motion-base: 0ms; } }
-:root {
-  --font-size-small: 0.9375rem;   /* 15 px */
-  --font-size-title: 1.75rem;
-  --font-size-large: 1.25rem;
-  --space-5: 24px; --space-6: 32px;
-  --radius-m: 14px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.06);
-  --focus-ring: 3px solid var(--color-accent);
-  --diff-add-bg: #e6f4ea; --diff-del-bg: #fbe9e7;
-  --max-width: 44rem;
+/* Dark: forced with data-theme="dark" (same values as above). */
+:root[data-theme="dark"] {
+  --color-bg: #0b1418; --color-surface: #16232a; --color-text: #f2f2f7; --color-text-secondary: #b8bcc2;
+  --color-accent: #6cc4ea; --color-on-accent: #0b1418; --color-accent-wash: #1c3540; --color-accent-tint: rgba(108, 196, 234, 0.18);
+  --color-danger: #ff8a80; --color-border: #7c8790; --color-hairline: rgba(235, 235, 245, 0.18);
+  --verdict-great: #5fd17f; --verdict-great-text: #08200f;
+  --verdict-good: #7fb4ff;  --verdict-good-text: #08182e;
+  --verdict-fair: #f2c14e;  --verdict-fair-text: #2a1d00;
+  --verdict-poor: #ff8a80;  --verdict-poor-text: #330705;
+  --verdict-nogo: #c7c7cc;  --verdict-nogo-text: #1c1c1e;
+  --glass-fill: rgba(22, 35, 42, 0.74); --glass-edge: rgba(255, 255, 255, 0.12); --glass-solid: #16232a;
+  --shadow-1: none; --shadow-2: none; --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5); --shadow-card: none;
+  --diff-add-bg: #12301d; --diff-del-bg: #3a1714;
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --diff-add-bg: #12301d; --diff-del-bg: #3a1714; --shadow-card: none; }
+:root[data-theme="light"] { color-scheme: light; }
+
+/* Increased contrast: stronger edges and secondary text, glass becomes solid. */
+@media (prefers-contrast: more) {
+  :root { --color-border: #5c5c60; --color-text-secondary: #3a3a3c; --color-hairline: rgba(60, 60, 67, 0.5); --glass-fill: var(--glass-solid); }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --color-border: #a9b2ba; --color-text-secondary: #d8dbe0; --color-hairline: rgba(235, 235, 245, 0.45); --glass-fill: var(--glass-solid); }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] { --color-border: #a9b2ba; --color-text-secondary: #d8dbe0; --color-hairline: rgba(235, 235, 245, 0.45); --glass-fill: var(--glass-solid); }
+}
+
+/* Reduced motion: tokens collapse to zero so every transition/animation using them stops. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; }
 }

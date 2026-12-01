@@ -9,8 +9,9 @@ type Env = Record<string, string | undefined>;
 
 export function runningOnNetlify(env: Env = process.env): boolean {
   return env.NETLIFY === "true" || !!env.SITE_ID || !!env.DEPLOY_ID || !!env.AWS_LAMBDA_FUNCTION_NAME ||
-    !!env.NETLIFY_BLOBS_CONTEXT || !!env.NETLIFY_DEV || env.CONTEXT === "production" ||
-    env.CONTEXT === "deploy-preview" || env.CONTEXT === "branch-deploy";
+    !!env.NETLIFY_BLOBS_CONTEXT || !!env.NETLIFY_DEV || !!env.LAMBDA_TASK_ROOT || !!env.AWS_EXECUTION_ENV ||
+    !!env.NETLIFY_BUILD_BASE || env.CONTEXT === "production" || env.CONTEXT === "deploy-preview" ||
+    env.CONTEXT === "branch-deploy" || env.CONTEXT === "dev";
 }
 
 export function isTestMode(env: Env = process.env): boolean {
@@ -22,18 +23,21 @@ export function isTestMode(env: Env = process.env): boolean {
   return true;
 }
 
-function httpsOnly(name: string, value: string | undefined, fallback?: string): string {
-  const v = (value ?? fallback ?? "").replace(/\/+$/, "");
+/** An https origin only (no path, query, fragment or credentials), so the issuer string is exact. */
+function httpsOrigin(name: string, value: string | undefined): string {
+  const v = (value ?? "").trim().replace(/\/+$/, "");
   if (!v) throw new ConfigError(`${name} is not set`);
-  const u = new URL(v);
-  if (u.protocol !== "https:" && !isTestMode()) throw new ConfigError(`${name} must use https`);
-  return v;
+  let u: URL;
+  try { u = new URL(v); } catch { throw new ConfigError(`${name} is not a URL`); }
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && isTestMode())) throw new ConfigError(`${name} must use https`);
+  if (u.username || u.password || u.search || u.hash || u.pathname !== "/") throw new ConfigError(`${name} must be an origin only`);
+  return u.origin;
 }
 
 export class ConfigError extends Error {}
 
 export const config = {
-  supabaseUrl: () => httpsOnly("SUPABASE_URL", process.env.SUPABASE_URL),
+  supabaseUrl: () => httpsOrigin("SUPABASE_URL", process.env.SUPABASE_URL),
   supabaseAnonKey: () => {
     const k = process.env.SUPABASE_ANON_KEY;
     if (!k) throw new ConfigError("SUPABASE_ANON_KEY is not set");
