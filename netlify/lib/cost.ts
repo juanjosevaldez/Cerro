@@ -2,22 +2,47 @@
 import { config } from "./env.ts";
 import { increment, store } from "./store.ts";
 
-/** USD per million tokens [input, output] (docs/04 §4.2, models overview read 2026-12-01). */
+/** USD per million tokens [input, output] (docs/04 §4.2, knowledge models table read 2026-12-01). */
 export const PRICES: Record<string, [number, number]> = {
   "claude-opus-5-5": [4, 20],
   "claude-sonnet-5-5": [2, 10],
   "claude-haiku-5-5": [0.1, 0.5],
+  "claude-fable-5-2": [8, 40],
+};
+/** Unknown model ids are charged at the most expensive known price, so the budget never under-counts. */
+const MAX_PRICE: [number, number] = Object.values(PRICES).reduce((a, b) => (b[0] > a[0] ? b : a));
+
+export type Usage = {
+  input_tokens?: number | null; output_tokens?: number | null;
+  cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null;
+  /** Server-side fallback (beta): one entry per attempt, each billed at its own model's rates. */
+  iterations?: ({ model?: string | null } & Omit<Usage, "iterations">)[] | null;
 };
 
-export type Usage = { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
-
-export function costUsd(model: string, u: Usage): number {
-  const [inP, outP] = PRICES[model] ?? PRICES["claude-opus-5-5"];
+function priced(model: string, u: Omit<Usage, "iterations">): number {
+  const [inP, outP] = PRICES[model] ?? MAX_PRICE;
+  // 5-minute cache writes cost 1.25x input, cache reads 0.1x input.
   const input = (u.input_tokens ?? 0) + 1.25 * (u.cache_creation_input_tokens ?? 0) + 0.1 * (u.cache_read_input_tokens ?? 0);
   return (input * inP + (u.output_tokens ?? 0) * outP) / 1_000_000;
 }
 
-export const QUOTA = { chatsPerUserPerDay: 200, proposalsPerDay: 20 };
+/**
+ * Cost of one response. With server-side fallback the top-level usage covers only the attempt that served
+ * the message; `usage.iterations` is the per-attempt billing record (refusals and fallback guide), so sum it.
+ */
+export function costUsd(model: string, u: Usage): number {
+  if (Array.isArray(u.iterations) && u.iterations.length) {
+    return u.iterations.reduce((sum, it) => sum + priced(it.model ?? model, it), 0);
+  }
+  return priced(model, u);
+}
+
+export function tokensOf(u: Usage): number {
+  const one = (x: Omit<Usage, "iterations">) => (x.input_tokens ?? 0) + (x.output_tokens ?? 0) + (x.cache_creation_input_tokens ?? 0) + (x.cache_read_input_tokens ?? 0);
+  return Array.isArray(u.iterations) && u.iterations.length ? u.iterations.reduce((s, it) => s + one(it), 0) : one(u);
+}
+
+export const QUOTA = { chatsPerUserPerDay: 200, tokensPerUserPerDay: 5_000_000, proposalsPerDay: 20 };
 
 /** UTC day key; quotas reset at 00:00 UTC. */
 export const dayKey = (now = new Date()) => now.toISOString().slice(0, 10);
@@ -27,13 +52,18 @@ export async function checkChatQuota(userId: string): Promise<string | null> {
   const day = dayKey();
   const spent = (await kv.get<number>(`spend-microusd/${day}`))?.data ?? 0;
   if (spent / 1_000_000 >= config.dailyBudgetUsd()) return "Today's agent budget is used up. It resets at midnight UTC.";
+  const tokens = (await kv.get<number>(`tokens/${userId}/${day}`))?.data ?? 0;
+  if (tokens >= QUOTA.tokensPerUserPerDay) return "You've reached today's token limit. It resets at midnight UTC.";
   const n = await increment(kv, `chats/${userId}/${day}`, 1);
   if (n > QUOTA.chatsPerUserPerDay) return "You've reached today's chat limit. It resets at midnight UTC.";
   return null;
 }
 
-export async function recordSpend(usd: number): Promise<void> {
-  if (usd > 0) await increment(store("ratelimit"), `spend-microusd/${dayKey()}`, Math.ceil(usd * 1_000_000));
+/** Adds to the site-wide daily USD counter and the user's daily token counter. */
+export async function recordSpend(usd: number, userId?: string, tokens = 0): Promise<void> {
+  const kv = store("ratelimit");
+  if (usd > 0) await increment(kv, `spend-microusd/${dayKey()}`, Math.ceil(usd * 1_000_000));
+  if (userId && tokens > 0) await increment(kv, `tokens/${userId}/${dayKey()}`, tokens);
 }
 
 export async function takeProposalSlot(): Promise<boolean> {

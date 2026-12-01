@@ -56,17 +56,25 @@ export async function listFiles(prefix: string, ref: string, max = 300): Promise
   return tree.tree.filter((e) => e.type === "blob" && e.path.startsWith(prefix)).map((e) => e.path).slice(0, max);
 }
 
-export type CommitFile = { path: string; content: string | null };
+export type CommitFile = { path: string; content: string | null; /** Text at baseCommitSha (null = did not exist). */ before: string | null };
 export type CommitResult = { status: "committed"; sha: string; url: string } | { status: "stale"; changed: string[] };
+
+/**
+ * Paths whose text at `head` differs from what the proposal was based on. Compares contents directly
+ * instead of the compare API's file list, which GitHub caps for large comparisons, so nothing is missed.
+ */
+export async function changedSince(files: CommitFile[], head: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of files) if ((await readFileAt(f.path, head)) !== f.before) out.push(f.path);
+  return out;
+}
 
 export async function commitFiles(p: { baseCommitSha: string; message: string; files: CommitFile[] }): Promise<CommitResult> {
   const branch = config.githubBranch();
   for (let attempt = 0; attempt < 2; attempt++) {
     const head = await headSha(branch);
     if (head !== p.baseCommitSha) {
-      const cmp = await ok<{ files?: { filename: string }[] }>(`/compare/${p.baseCommitSha}...${head}`);
-      const changed = (cmp.files ?? []).map((f) => f.filename);
-      const overlap = p.files.map((f) => f.path).filter((x) => changed.includes(x));
+      const overlap = await changedSince(p.files, head);
       if (overlap.length) return { status: "stale", changed: overlap };
     }
     const baseTree = (await ok<{ tree: { sha: string } }>(`/git/commits/${head}`)).tree.sha;

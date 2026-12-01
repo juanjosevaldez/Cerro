@@ -62,7 +62,6 @@ export async function runTool(name: string, input: any, ctx: ToolContext): Promi
     if (name === "propose_change") {
       const v = validateProposalInput(input ?? {});
       if (!v.ok) return { content: v.error, is_error: true };
-      if (!(await takeProposalSlot())) return { content: "Daily proposal limit reached (20). Try again tomorrow.", is_error: true };
       const base = ctx.headSha;
       const files: ProposalFile[] = [];
       for (const f of v.files) {
@@ -71,6 +70,8 @@ export async function runTool(name: string, input: any, ctx: ToolContext): Promi
         if (f.action !== "create" && before === null) return { content: `${f.path} does not exist; use action "create"`, is_error: true };
         files.push({ ...f, before });
       }
+      // Count against the daily cap only once the proposal is otherwise valid.
+      if (!(await takeProposalSlot())) return { content: "Daily proposal limit reached (20). Try again tomorrow.", is_error: true };
       const p: Proposal = { id: newProposalId(), agent: ctx.agent, title: v.title, summary: v.summary, files, baseCommitSha: base,
         status: "pending", createdAt: Date.now(), createdBy: ctx.userId };
       await saveNewProposal(p);

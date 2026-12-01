@@ -281,7 +281,8 @@ async function resolveApi<T>(ctx: Ctx, u: string, parse: (body: unknown) => T): 
     const { body, headers } = await getJson(ctx, u);
     const value = parse(body);
     if (headers.get("x-bd-stale") === "1") {
-      const at = Number(headers.get("x-bd-cached-at"));
+      const raw = headers.get("x-bd-cached-at");
+      const at = raw === null || raw === "" ? NaN : Number(raw);
       if (!Number.isFinite(at)) throw shape("x-bd-stale without a valid x-bd-cached-at");
       writeEntry(ctx.storage, u, { at, body });
       return { value, at, stale: true };

@@ -28,81 +28,91 @@
 <main id="main">
 <article class="prose">
   <h1>Setup and deploy guide</h1>
-  <p>Follow these steps once to put Beach Day and its Agent Console online. The beach forecast works without any of this; the steps are for the console. Keep every key out of code, chat and screenshots.</p>
+  <p>Follow these steps once to put Beach Day and its Agent Console online. The beach forecast works without the console; the steps below are for the console. Keep every key out of code, chat and screenshots.</p>
+
+  <h2>Before you start</h2>
+  <ul>
+    <li>A GitHub account that owns the repository (a fork of <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">juanjosevaldez/Cerro</a> is fine).</li>
+    <li>Free accounts at Supabase and Netlify. Beach Day stays on the Netlify Free plan.</li>
+    <li>A Claude API account with billing turned on.</li>
+    <li>A Google Cloud project, only if you want <strong>Continue with Google</strong>. Email and password works without it.</li>
+    <li>Node 22.18 or later on your computer, to test the build before you deploy.</li>
+  </ul>
+
   <ol class="steps">
     <li>
       <h2>Get the code</h2>
-      <p>Fork or clone <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">github.com/juanjosevaldez/Cerro</a>. You need Node 22.18 or later. Run <code>npm ci</code>, then <code>npm run build</code> to check that everything passes.</p>
+      <p>Fork or clone <a href="https://github.com/juanjosevaldez/Cerro" rel="noopener">github.com/juanjosevaldez/Cerro</a>. In the project folder, run <code>npm ci</code>, then <code>npm run build</code>. The build runs the checks and tests, so a pass here means Netlify's build should pass too. To try the console on your computer with fake sign-in, Claude and GitHub, run <code>npm run dev:local</code>.</p>
     </li>
     <li>
       <h2>Create the Supabase project</h2>
-      <p>At <a href="https://supabase.com/dashboard" rel="noopener">supabase.com</a>, create a project. From <strong>Project Settings → API</strong>, copy the <strong>Project URL</strong> and the <strong>anon public key</strong>. Both are public. Don't copy the service-role key anywhere; Beach Day doesn't use it.</p>
-    </li>
-    <li>
-      <h2>Turn on email and Google sign-in</h2>
-      <p>In <strong>Authentication → Providers</strong>, keep <strong>Email</strong> on. Turn on <strong>Google</strong> and paste the client ID and secret from a Google Cloud OAuth client (type "Web application"). In Google Cloud, add Supabase's callback URL (shown on the Google provider page) as an authorized redirect URI.</p>
-      <p>In <strong>Authentication → URL Configuration</strong>, set the <strong>Site URL</strong> to your Netlify URL and add <code>https://YOUR-SITE.netlify.app/console/</code> to the redirect allow list.</p>
-    </li>
-    <li>
-      <h2>Create your admin user and give it the super_admin role</h2>
-      <p>Create the user in <strong>Authentication → Users</strong> (or sign up once). Then, in the <strong>SQL Editor</strong>, run:</p>
-      <pre tabindex="0" aria-label="SQL to grant the super_admin role"><code>update auth.users
-set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "super_admin"}'::jsonb
-where email = 'you@example.com';</code></pre>
-      <p>The role lives in <code>app_metadata</code>, which only admins can change. Users can edit their own <code>user_metadata</code>, so the console never trusts it. Sign out and in again so your token picks up the role.</p>
+      <p>At <a href="https://supabase.com/dashboard" rel="noopener">the Supabase dashboard</a>, create a project. Open <strong>Project Settings → API</strong> and copy the <strong>Project URL</strong> and the <strong>anon public key</strong>. Both are public. If your dashboard only shows newer "publishable" keys, look for the legacy <strong>anon</strong> key. Don't copy the service-role key anywhere; Beach Day doesn't use it.</p>
     </li>
     <li>
       <h2>Create the GitHub token</h2>
-      <p>In GitHub, open <strong>Settings → Developer settings → Fine-grained tokens</strong> and generate a token:</p>
+      <p>In GitHub, open <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong> and choose <strong>Generate new token</strong>:</p>
       <ul>
-        <li>Repository access: <strong>Only select repositories → Cerro</strong>.</li>
+        <li>Repository access: <strong>Only select repositories</strong>, then the one repository (<strong>Cerro</strong>, or your fork).</li>
         <li>Permissions: <strong>Contents: Read and write</strong> and <strong>Metadata: Read</strong>. Nothing else.</li>
         <li>Expiration: 90 days or less. Put the renewal date in your calendar.</li>
       </ul>
+      <p>Copy the token once and keep it somewhere private until step 5. GitHub won't show it again.</p>
     </li>
     <li>
       <h2>Get a Claude API key</h2>
       <p>In the <a href="https://platform.claude.com/" rel="noopener">Claude Console</a>, create an API key and set a monthly spend limit for it.</p>
     </li>
     <li>
-      <h2>Create the Netlify site</h2>
-      <p>In Netlify, choose <strong>Add new project → Import an existing project</strong>, pick the GitHub repository, and keep the settings from <code>netlify.toml</code> (build command <code>npm run build</code>, publish directory <code>dist</code>). The production branch is <code>main</code>.</p>
-    </li>
-    <li>
-      <h2>Add the environment variables</h2>
-      <p>In <strong>Project configuration → Environment variables</strong>, add these. Mark the secret ones as secret.</p>
+      <h2>Create the Netlify site and add the environment variables</h2>
+      <p>In Netlify, choose <strong>Add new project → Import an existing project</strong>, pick the GitHub repository, and keep the settings from <code>netlify.toml</code> (build command <code>npm run build</code>, publish directory <code>dist</code>, functions in <code>netlify/functions</code>). The production branch is <code>main</code>.</p>
+      <p>Add the variables <em>before</em> the first deploy. If the import screen has an environment variables section, use it. Otherwise open <strong>Project configuration → Environment variables</strong>. Mark the secret ones as secret.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Environment variables table">
       <table>
+        <caption class="visually-hidden">Environment variables for Netlify</caption>
         <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Secret?</th></tr></thead>
         <tbody>
-          <tr><td><code>SUPABASE_URL</code></td><td>Supabase Project URL</td><td>No (public)</td></tr>
-          <tr><td><code>SUPABASE_ANON_KEY</code></td><td>Supabase anon public key</td><td>No (public)</td></tr>
-          <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Claude API key</td><td>Yes</td></tr>
-          <tr><td><code>GITHUB_TOKEN</code></td><td>Fine-grained token from step 5</td><td>Yes</td></tr>
-          <tr><td><code>GITHUB_REPO</code></td><td><code>juanjosevaldez/Cerro</code></td><td>No</td></tr>
-          <tr><td><code>GITHUB_BRANCH</code></td><td><code>main</code></td><td>No</td></tr>
-          <tr><td><code>AGENT_DAILY_BUDGET_USD</code></td><td>For example <code>5</code></td><td>No</td></tr>
-          <tr><td><code>CONSOLE_ALLOWED_ORIGIN</code></td><td>Optional: your site URL if you use a custom domain</td><td>No</td></tr>
+          <tr><td><code>SUPABASE_URL</code></td><td>Supabase Project URL (from step 2)</td><td>No (public)</td></tr>
+          <tr><td><code>SUPABASE_ANON_KEY</code></td><td>Supabase anon public key (from step 2)</td><td>No (public)</td></tr>
+          <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Claude API key (from step 4)</td><td>Yes</td></tr>
+          <tr><td><code>GITHUB_TOKEN</code></td><td>Fine-grained token (from step 3)</td><td>Yes</td></tr>
+          <tr><td><code>GITHUB_REPO</code></td><td>Optional. <code>owner/name</code>. Defaults to <code>juanjosevaldez/Cerro</code>, so set it if you use a fork.</td><td>No</td></tr>
+          <tr><td><code>GITHUB_BRANCH</code></td><td>Optional. Defaults to <code>main</code></td><td>No</td></tr>
+          <tr><td><code>AGENT_DAILY_BUDGET_USD</code></td><td>Optional. Daily Claude spend cap. Defaults to <code>5</code></td><td>No</td></tr>
+          <tr><td><code>CONSOLE_ALLOWED_ORIGIN</code></td><td>Optional. Your site URL, if you use a custom domain</td><td>No</td></tr>
         </tbody>
       </table>
       </div>
-      <p>Never add <code>BEACHDAY_TEST_MODE</code> in Netlify. The build refuses to run with it.</p>
+      <p>Never add <code>BEACHDAY_TEST_MODE</code>, <code>ANTHROPIC_BASE_URL</code> or <code>GITHUB_API_URL</code> in Netlify. They are for local tests only, and the build fails if <code>BEACHDAY_TEST_MODE</code> is set. Never put a secret in a variable that starts with <code>VITE_</code>. On the Free plan, secrets are also visible to builds, so the build never prints environment variables.</p>
     </li>
     <li>
       <h2>Deploy</h2>
-      <p>Trigger a deploy. The build checks the agents, runs the tests, builds the app, and scans the output for secrets. If any step fails, the previous version stays live. Changed environment variables only take effect after a new deploy.</p>
+      <p>Start the first deploy. The build checks the agents, runs the tests, builds the app, and scans the output for secrets. If any step fails, the previous version stays live. When it finishes, copy your site address (it looks like <code>https://YOUR-SITE.netlify.app</code>). Changed environment variables only take effect after a new deploy: open <strong>Deploys → Trigger deploy</strong>.</p>
+    </li>
+    <li>
+      <h2>Turn on email and Google sign-in</h2>
+      <p>In Supabase, open <strong>Authentication → Providers</strong>. Keep <strong>Email</strong> on. To offer Google, turn on <strong>Google</strong> and paste the client ID and secret from a Google Cloud OAuth client of type "Web application". In Google Cloud, add Supabase's callback URL (shown on the Google provider page) as an authorized redirect URI.</p>
+      <p>In <strong>Authentication → URL Configuration</strong>, set the <strong>Site URL</strong> to your Netlify address and add <code>https://YOUR-SITE.netlify.app/console/</code> to the redirect allow list. Without this, Google sign-in can't return to the console.</p>
+    </li>
+    <li>
+      <h2>Create your admin user and give it the super_admin role</h2>
+      <p>In <strong>Authentication → Users</strong>, add your user with an email and a password. If the dashboard offers to confirm the email automatically, say yes. Then, in the <strong>SQL Editor</strong>, run:</p>
+      <pre tabindex="0" aria-label="SQL to grant the super_admin role"><code>update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "super_admin"}'::jsonb
+where email = 'you@example.com';</code></pre>
+      <p>Replace <code>you@example.com</code> with your email. The role lives in <code>app_metadata</code>, which users can't change. They can edit their own <code>user_metadata</code>, so the console never trusts it. If you use Google, sign in with the same email address. Sign out and in again so your sign-in picks up the role.</p>
     </li>
     <li>
       <h2>Check it</h2>
       <ul>
-        <li>Open the site on your phone, pick a beach, and add it to your home screen.</li>
-        <li>Open <a href="/console/">Agents</a>, sign in, and chat with an agent.</li>
-        <li>Ask an agent for a small docs change, review the diff, and approve it. Netlify redeploys with the new commit.</li>
+        <li>Open the site on your phone, pick a beach, and add it to your home screen. On iPhone, tap Share, then Add to Home Screen.</li>
+        <li>Open <a href="/console/">Agents</a> and sign in. A signed-in account without the role sees a message that it can't use the console.</li>
+        <li>Chat with an agent.</li>
+        <li>Ask an agent for a small docs change and review the diff. <strong>Approve</strong> commits straight to <code>main</code> and Netlify redeploys the live app for everyone, so pick a change you are happy to publish.</li>
       </ul>
     </li>
     <li>
       <h2>If something goes wrong</h2>
-      <p>In Netlify, open <strong>Deploys</strong> and publish the previous deploy. Then revert the commit on <code>main</code> with <code>git revert</code>.</p>
+      <p>In Netlify, open <strong>Deploys</strong> and publish the previous deploy. Then revert the commit on <code>main</code> with <code>git revert</code>. If the token expires, make a new one and replace <code>GITHUB_TOKEN</code>, then trigger a deploy. For anything else, see the <a href="/resources/">resources page</a>.</p>
     </li>
   </ol>
   </article>
