@@ -8,7 +8,7 @@ user-invocable: false
 
 Source: `docs/04-agent-console.md` §4.2 and https://platform.claude.com/docs. Check the official docs or the SDK before using any field not listed here.
 
-- SDK: `@anthropic-ai/sdk`, server side only. The key comes from `ANTHROPIC_API_KEY` in Netlify environment variables and never reaches the browser.
+- SDK: `@anthropic-ai/sdk`, server side only. Let the SDK set the auth headers: version 1.16.0 sends the key as `Authorization: Bearer` (verified), not `x-api-key`. The key comes from `ANTHROPIC_API_KEY` in Netlify environment variables and never reaches the browser.
 - Models: default `claude-opus-5-5`; cheaper options `claude-sonnet-5-5` and `claude-haiku-5-5`. Agent aliases map to these (`opus`, `sonnet`, `haiku`; `inherit` → opus). Never append date suffixes.
 - Thinking: `thinking: { type: "adaptive" }`. On Opus 5.5 it cannot be disabled; control cost with `output_config: { effort }` (Opus 5.5 default is `medium`, so set it explicitly: `low` for chat, `high` for code proposals).
 - Tools: define with `strict: true` and `additionalProperties: false`. Use `tool_choice: { type: "auto" }`; forced `any`/`tool` returns 400 on Opus 5.5 and Sonnet 5.5. Return all `tool_result` blocks for one turn in a single user message; use `is_error: true` for failures. Parse tool input with `JSON.parse`, never string matching.

@@ -14,6 +14,12 @@ Beach Day is an installable PWA. A user picks a South Florida beach and sees whe
 
 Thirteen project subagents live in `.claude/agents/`. Thirty project skills live in `.claude/skills/`. Each agent preloads its skills through the `skills:` field. Roles, skills and who shares them: `docs/expert-roster.md`.
 
+Each agent also has its own knowledge folder, `knowledge/<agent-name>/`:
+- `docs/`: reference notes from the official documentation, each with its source link.
+- `examples/`: two or three worked examples; the runnable ones have been executed.
+
+Every agent file has a **Before you answer** section: read every file in its knowledge folder first and prefer it over memory. Run the examples with `cd knowledge && npm install && node run-examples.mjs [agent-name]`. Index: `knowledge/README.md`.
+
 | Agent | Role |
 |---|---|
 | `orchestrator` | Runs the team: plans, runs experts in parallel, routes handoffs, enforces reviews |
@@ -52,4 +58,4 @@ Thirteen project subagents live in `.claude/agents/`. Thirty project skills live
 - Never put secrets in code, logs, prompts, Blobs, commits or docs. API keys live only in Netlify environment variables and are read only by functions.
 - The app rates comfort, not safety. Always show the Open-Meteo credit, the NWS rip-current link and the "not a safety service" note.
 - Experts do not commit, push or deploy unless their task says so.
-- Keep `docs/expert-roster.md`, `.claude/agents/` and `.claude/skills/` in sync (owner: `agent-builder`).
+- Keep `docs/expert-roster.md`, `.claude/agents/`, `.claude/skills/` and `knowledge/` in sync (owner: `agent-builder`).

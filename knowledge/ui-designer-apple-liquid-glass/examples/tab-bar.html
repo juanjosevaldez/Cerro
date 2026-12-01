@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Glass tab bar</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { margin: 0; font: var(--font-size-body)/1.4 var(--font-sans); background: var(--color-bg); color: var(--color-text); }
+  main { padding: var(--space-4) var(--space-4) 120px; }
+  .card { background: var(--color-surface); border-radius: var(--radius-l); padding: var(--space-4); margin-bottom: var(--space-3); }  /* content layer: solid */
+  .badge { display: inline-flex; gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-3);
+           border-radius: var(--radius-pill); background: var(--verdict-great); color: var(--verdict-great-text); font-weight: 600; }
+  /* Functional layer: Liquid Glass-inspired, used only for navigation. */
+  nav.tabbar { position: fixed; left: var(--space-4); right: var(--space-4); bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(4, 1fr); border-radius: var(--radius-pill);
+    background: var(--glass-fill); backdrop-filter: blur(var(--glass-blur)) saturate(180%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    box-shadow: inset 0 1px 0 var(--glass-edge), 0 8px 24px rgba(0,0,0,.18); }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { nav.tabbar { background: var(--glass-solid); } }
+  @media (prefers-reduced-transparency: reduce) { nav.tabbar { background: var(--glass-solid); backdrop-filter: none; } }
+  nav.tabbar a { min-height: var(--target-min); min-width: var(--target-min); display: grid; place-items: center; padding: 6px 0;
+    color: var(--color-text-secondary); text-decoration: none; font-size: 0.75rem; transition: color var(--motion-base); }
+  nav.tabbar a[aria-current="page"] { color: var(--color-accent); font-weight: 600; }
+  nav.tabbar svg { width: 24px; height: 24px; }
+  a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>South Beach</h1>
+  <section class="card" aria-labelledby="today"><h2 id="today">Today</h2>
+    <p><span class="badge"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg>Great beach day</span></p>
+    <p>Best 9 am–12 pm. Calm 1 ft waves, 78 °F water.</p></section>
+</main>
+<nav class="tabbar" aria-label="Main">
+  <a href="#today" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Today</a>
+  <a href="#week"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Week</a>
+  <a href="#compare"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 18V9M12 18V5M19 18v-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Compare</a>
+  <a href="#settings"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Settings</a>
+</nav>
+</body>
+</html>

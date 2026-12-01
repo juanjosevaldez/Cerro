@@ -1,0 +1,14 @@
+{
+  "name": "beach-day-agent-knowledge",
+  "private": true,
+  "type": "module",
+  "description": "Runnable worked examples for the Beach Day agents. Run: npm install && npm run examples",
+  "scripts": {
+    "examples": "node run-examples.mjs"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "axe-core": "4.14.1",
+    "smol-toml": "1.9.1"
+  }
+}

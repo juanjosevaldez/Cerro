@@ -28,6 +28,11 @@ Plan and cases: `docs/05-testing-and-accessibility.md`.
   - Console: login → mocked chat → diff → mocked approve.
 - **Accessibility:** `@axe-core/playwright` on every page; zero serious or critical violations.
 
+## Lessons from running the examples
+- axe treats a `placeholder` as an accessible name, so a placeholder-only field is not flagged.
+- axe cannot detect meaning carried by colour alone; review for it manually.
+- Mocked HTML must declare `charset=utf-8`, or "°" renders as "Â°".
+
 ## Rules
 - CI never calls Claude or GitHub write APIs. Live Open-Meteo is called only by a nightly canary that checks the response shape.
 - Every bug fix adds a regression test. Every scoring change updates fixtures and expected verdicts together.

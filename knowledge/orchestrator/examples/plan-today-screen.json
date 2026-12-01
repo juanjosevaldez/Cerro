@@ -1,0 +1,21 @@
+{
+  "goal": "Ship the Today screen for one beach, offline-capable, with tests",
+  "definitionOfDone": "Today screen shows verdict, best window, reasons, UV advice and footer; works offline; unit + e2e + axe pass; reviews done",
+  "waves": [
+    { "wave": 1, "tasks": [
+      { "id": "T1", "owner": "beach-conditions-analyst", "files": ["src/scoring/score.ts", "tests/scoring/score.test.ts"], "summary": "Implement the scorer from docs/01" },
+      { "id": "T2", "owner": "open-meteo-integration", "files": ["src/api/open-meteo.ts", "tests/fixtures/"], "summary": "Typed client + fixtures" },
+      { "id": "T3", "owner": "ux-designer-apple-hig", "files": ["docs/design/today.md"], "summary": "Flow, states, copy deck" },
+      { "id": "T4", "owner": "ui-designer-apple-liquid-glass", "files": ["src/ui/tokens.css", "docs/design/day-card.md"], "summary": "Tokens + day card spec" },
+      { "id": "T5", "owner": "pwa-mobile-engineer", "files": ["public/manifest.webmanifest", "public/sw.js"], "summary": "Manifest + service worker" }
+    ]},
+    { "wave": 2, "tasks": [
+      { "id": "T6", "owner": "frontend-engineer", "after": ["T1", "T2", "T3", "T4"], "files": ["src/ui/today.ts", "src/ui/day-card.ts"], "summary": "Build the Today screen", "reviews": ["ux-designer-apple-hig", "ui-designer-apple-liquid-glass"] },
+      { "id": "T7", "owner": "qa-engineer", "after": ["T1", "T2"], "files": ["tests/e2e/today.spec.ts"], "summary": "Mobile e2e with mocked Open-Meteo + axe" }
+    ]},
+    { "wave": 3, "tasks": [
+      { "id": "T8", "owner": "software-architect", "after": ["T6"], "files": [], "summary": "Review boundaries and the DayResult contract", "reviews": [] },
+      { "id": "T9", "owner": "beach-conditions-analyst", "after": ["T6"], "files": [], "summary": "Review verdict wording and reasons on real fixtures" }
+    ]}
+  ]
+}

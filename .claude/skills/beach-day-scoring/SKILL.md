@@ -30,7 +30,9 @@ Full spec, sources and the beach list: `docs/01-beach-day-scoring.md` §1.3–1.
 | Water | 10% | SST 78–86 °F | ≤ 68 °F |
 | UV | 5% | ≤ 7 | ≥ 11 (UV mainly drives advice text) |
 
-If marine data is missing, drop Waves and Water and re-normalise the remaining weights.
+If marine data is missing, drop Waves and Water and re-normalise the remaining weights. Sea-surface temperature arrives in °C; convert to °F before the Water ramp.
+
+Open question (from the real 2026-12-01 run): a calm, warm, overcast day scores 92 "great" because Sun weighs only 10%. Review the weight with real users.
 
 ## Confidence
 Days 0–2 high, 3–4 medium, 5–7 low.

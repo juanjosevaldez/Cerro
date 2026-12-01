@@ -15,7 +15,15 @@ Source: https://code.claude.com/docs/en/sub-agents and https://code.claude.com/d
 - `tools`: comma list. Omit `Agent` for every expert, so experts cannot spawn subagents and must hand work back through the orchestrator. Only `orchestrator` lists `Agent(...)`.
 - `skills`: list of project skill names; their full text is injected at startup (max 32). A skill with `disable-model-invocation: true` cannot be preloaded.
 - `color`: red, blue, green, yellow, purple, orange, pink or cyan.
-- Body = system prompt. It must start with `## Personality` (2–4 sentences); the Agent Console shows that section. Then: mission, responsibilities, what it owns and reviews, rules, and the report format (ending with `## Handoffs`).
+- Body = system prompt. It must start with `## Personality` (2–4 sentences); the Agent Console shows that section.
+- Next comes `## Before you answer`, which points to `knowledge/<name>/`.
+- Then: mission, responsibilities, what it owns and reviews, rules, and the report format (ending with `## Handoffs`).
+
+## Knowledge folders (`knowledge/<name>/`)
+- Every agent has `docs/` (notes from official documentation, each with source link and date read) and `examples/` (2–3 worked examples).
+- Runnable examples are named `*.run.ts` or `*.run.mjs` and must pass `cd knowledge && node run-examples.mjs <name>`.
+- Never call paid or live APIs in examples: use local mocks or recorded fixtures.
+- Don't put sample agents or skills under a `.claude/` folder inside `knowledge/`: nested `.claude/skills` auto-load in sessions.
 
 ## Skill files (`.claude/skills/<name>/SKILL.md`)
 - Folder name = skill name (lowercase-hyphen). Frontmatter: `name`, `description` (key use case first; the listing truncates at 1,536 characters), `user-invocable: false` for background knowledge.

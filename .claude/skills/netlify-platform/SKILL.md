@@ -16,6 +16,7 @@ Reference: `docs/03-architecture.md`. Plan: **Free** (decision D4).
   - Names: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `AGENT_DAILY_BUDGET_USD`, `JOB_RUNNER_SECRET`.
   - Mark secrets as secret. Free plan cannot choose scopes, so they are also visible to builds: never echo them.
   - **Changing a value needs a new deploy.**
-- Headers in `netlify.toml`: CSP (`connect-src` limited to self and the two Open-Meteo hosts), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, manifest content type, `sw.js` no-cache.
+- **Custom headers in `netlify.toml` apply only to static files, not to function responses** (Netlify docs). Every function sets its own `content-security-policy`, `x-content-type-options`, `cache-control: no-store` and `referrer-policy`.
+- Headers in `netlify.toml` (static files): CSP (`connect-src` limited to self and the two Open-Meteo hosts), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, manifest content type, `sw.js` no-cache.
 - Rollback: Deploys → publish a previous deploy (instant), then `git revert` the bad commit so `main` matches.
 - Never change site settings through the UI without recording it in `docs/03-architecture.md`.

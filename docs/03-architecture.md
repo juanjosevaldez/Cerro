@@ -118,6 +118,8 @@ Two options; start with **A**.
 
 ### netlify.toml sketch
 
+Netlify applies these custom headers only to static files. Function responses don't get them, so every function returns its own security headers. Source: https://docs.netlify.com/manage/routing/headers/
+
 ```toml
 [build]
   command = "npm run build"

@@ -1,0 +1,41 @@
+/* Beach Day design tokens (example). Light is default; dark via media query or [data-theme]. */
+:root {
+  --color-bg: #f5f1e8;            /* sand, content layer (solid) */
+  --color-surface: #ffffff;
+  --color-text: #1d1d1f;
+  --color-text-secondary: #55565a;
+  --color-accent: #0a6b94;        /* interactive only */
+  --color-border: #8a8a8e;
+
+  --verdict-great: #1f7a3a;  --verdict-great-text: #ffffff;
+  --verdict-good: #2f6db3;   --verdict-good-text: #ffffff;
+  --verdict-fair: #8a5a00;   --verdict-fair-text: #ffffff;
+  --verdict-poor: #b3261e;   --verdict-poor-text: #ffffff;
+  --verdict-nogo: #3a3a3c;   --verdict-nogo-text: #ffffff;
+
+  --glass-fill: rgba(255, 255, 255, 0.78);   /* regular variant: legibility first */
+  --glass-blur: 20px;
+  --glass-edge: rgba(255, 255, 255, 0.6);
+  --glass-solid: #ffffff;                    /* fallback when blur is unavailable or transparency is reduced */
+
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-size-body: 1.0625rem;               /* 17 px at default browser size (HIG iOS default) */
+  --font-size-min: 0.6875rem;                /* 11 px, HIG minimum */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --radius-l: 22px; --radius-pill: 999px;
+  --target-min: 44px;                        /* HIG default control size */
+  --motion-base: 250ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #0b1418; --color-surface: #16232a; --color-text: #f2f2f7; --color-text-secondary: #b8bcc2;
+    --color-accent: #6cc4ea; --color-border: #7c8790;
+    --verdict-great: #5fd17f; --verdict-great-text: #08200f;
+    --verdict-good: #7fb4ff;  --verdict-good-text: #08182e;
+    --verdict-fair: #f2c14e;  --verdict-fair-text: #2a1d00;
+    --verdict-poor: #ff8a80;  --verdict-poor-text: #330705;
+    --verdict-nogo: #c7c7cc;  --verdict-nogo-text: #1c1c1e;
+    --glass-fill: rgba(22, 35, 42, 0.74); --glass-edge: rgba(255, 255, 255, 0.12); --glass-solid: #16232a;
+  }
+}
+@media (prefers-reduced-motion: reduce) { :root { --motion-base: 0ms; } }

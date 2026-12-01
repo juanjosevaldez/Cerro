@@ -19,5 +19,11 @@ Full reference: `docs/01-beach-day-scoring.md` §1.2. Official: https://open-met
 - No API key. Free tier is non-commercial only: < 600/min, 5,000/hour, 10,000/day, 300,000/month. Ads or subscriptions make it commercial (needs a paid plan).
 - Licence CC BY 4.0: the UI must show "Weather data by Open-Meteo.com" with a link.
 - Marine caveats: coastal accuracy is limited; do not show tides from `sea_level_height_msl`.
+- Verified on real responses (2026-12-01, fixtures in `knowledge/open-meteo-integration/examples/fixtures/`):
+  - Marine `sea_surface_temperature` comes back in **°C** even with `length_unit=imperial`; convert it yourself.
+  - Wind units read `"mp/h"`.
+  - For several beaches, items after the first carry `location_id`; match by position.
+  - Errors are HTTP 400 `{"error":true,"reason":"…"}`.
+  - Returned coordinates are snapped to the model grid.
 - Do not build a rip-current rating from this data (decision D2).
 - WMO codes: 0 clear; 1–3 partly cloudy → overcast; 45/48 fog; 51–57 drizzle; 61–67 rain; 80–82 showers; 95 thunderstorm; 96/99 thunderstorm with hail.

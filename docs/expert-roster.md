@@ -2,7 +2,7 @@
 
 **Decision (fixed):** Beach Day is a PWA on Netlify, with a static front end, Netlify Functions for the Claude and GitHub calls, and no other servers.
 
-This roster lists the expert agents needed to design, build, test and deploy Beach Day and to run its Agent Console. Each agent is a project subagent in `.claude/agents/<id>.md`, and each skill is a project skill in `.claude/skills/<folder>/SKILL.md`. Agents preload their owned and shared skills through the `skills:` field. How the team runs: [`CLAUDE.md`](../CLAUDE.md). The `id` is the agent's `name`, which is also how the Agent Console lists it.
+This roster lists the expert agents needed to design, build, test and deploy Beach Day and to run its Agent Console. Each agent is a project subagent in `.claude/agents/<id>.md`, and each skill is a project skill in `.claude/skills/<folder>/SKILL.md`. Agents preload their owned and shared skills through the `skills:` field. How the team runs: [`CLAUDE.md`](../CLAUDE.md). Each agent's own reference notes and worked examples live in [`knowledge/<id>/`](../knowledge/README.md). The `id` is the agent's `name`, which is also how the Agent Console lists it.
 
 - **Required roles:** 11, as specified.
 - **Added roles:** 2 (front-end engineer, beach-conditions analyst), each with a reason. §1.2 also lists roles that were considered and not added.
