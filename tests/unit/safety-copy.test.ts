@@ -55,7 +55,7 @@ describe("the app source does not build its own rip-current rating (D2)", () => 
   }
   it("no source file shows a rip-current risk level or the words 'safe to swim'", () => {
     for (const f of walk("src/").filter((p) => /\.(ts|html|css)$/.test(p))) {
-      const text = read(f);
+      const text = read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");   // comments may say what we never write
       expect(text, f).not.toMatch(/rip[- ]current (risk|rating|level|score)/i);
       expect(text, f).not.toMatch(/safe to swim/i);
     }

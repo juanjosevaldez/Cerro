@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { checkWritePath, LIMITS } from "./allowlist.ts";
 import { store } from "./store.ts";
+import { proposalFooter } from "./github.ts";
 
 export type ProposalFile = { path: string; action: "create" | "update" | "delete"; content: string | null; before: string | null };
 export type Proposal = {
@@ -72,16 +73,20 @@ export async function audit(event: string, data: Record<string, unknown>): Promi
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 // Git trailers (Co-authored-by:, Signed-off-by:, …) would attribute the public commit to someone; drop them.
-const TRAILER_RE = /^[A-Za-z][A-Za-z-]*-by:.*$/gim;
+// Leading whitespace and Unicode hyphens (U+2010-U+2015) are caught too (m1).
+export const TRAILER_RE = /^[ \t]*[A-Za-z][A-Za-z \t\u2010-\u2015-]*by[ \t]*:.*$/gim;
+// Lines that imitate our own closing block. Stuck-approve recovery reads that block, so a model-written
+// summary must never be able to claim another proposal's id (B1a).
+export const RESERVED_RE = /^[ \t]*(proposal[ \t]*:|approved via agent console).*$/gim;
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(EMAIL_RE, "[email removed]");
 
 /**
  * Public commit message for an approved proposal (github-commits-api skill). Model-written title and summary
- * are untrusted: one-line title, no control characters, no email addresses, no trailers. Who approved is
- * kept only in the audit store (user id), never in the public history.
+ * are untrusted: one-line title, no control characters, no email addresses, no trailers, no reserved lines.
+ * Who approved is kept only in the audit store (user id), never in the public history.
  */
 export function commitMessage(p: Pick<Proposal, "id" | "agent" | "title" | "summary">): string {
   const title = clean(p.title).replace(/\s+/g, " ").trim().slice(0, 120);
-  const summary = clean(p.summary).replace(TRAILER_RE, "").replace(/\n{3,}/g, "\n\n").trim();
-  return `agent(${p.agent}): ${title}\n\n${summary ? `${summary}\n\n` : ""}Proposal: ${p.id}\nApproved via Agent Console`;
+  const summary = clean(p.summary).replace(TRAILER_RE, "").replace(RESERVED_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+  return `agent(${p.agent}): ${title}\n\n${summary ? `${summary}\n\n` : ""}${proposalFooter(p.id).trimStart()}`;
 }
