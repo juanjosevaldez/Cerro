@@ -195,6 +195,7 @@ Runtime dependencies (all pinned exactly; lockfile committed):
 Dev dependencies:
 - `vite`, `vitest`, `typescript`, `@playwright/test`, `@axe-core/playwright`, `@netlify/functions` (types) and `@types/node` are pinned.
 - `smol-toml` (1.9.1, pinned in wave 2) is used only by `scripts/local-demo.mjs`.
+- `esbuild` (0.28.2, pinned in wave 4; build-time only, Vite 8's optional peer `^0.27 || ^0.28`) backs `build.cssMinify: "esbuild"` in `vite.config.ts`, because Vite 8's default Lightning CSS minifier collapses `backdrop-filter: none` + `-webkit-backdrop-filter: none` to the prefixed one only, which breaks the reduced-transparency and more-contrast rules on Chromium (e2e `tests/e2e/layout.spec.ts`). Revisit: drop it and return to the default when a Vite or Lightning CSS release keeps both declarations and that spec passes.
 
 ## 3.8 Decision records
 
