@@ -69,3 +69,40 @@ export const sseFulfill = (route: Route, events: [string, unknown][]) =>
 export function committedView(p: Record<string, unknown>) {
   return { proposal: { ...p, status: "committed", commitSha: "abc1234def5678", commitUrl: "https://github.com/juanjosevaldez/Cerro/commit/abc1234def5678" } };
 }
+
+// ---- A shared, never-committed proposal -------------------------------------------------------------------------
+// The server allows 20 proposals per day (QUOTA.proposalsPerDay), and one e2e run (3 device projects) would use more.
+// Tests that never let a request reach the server's approve/reject (routes answer instead) reuse one real pending proposal.
+let shared: Promise<Record<string, unknown>> | null = null;
+const ORIGIN = "http://localhost:8888";
+
+async function adminToken(page: Page): Promise<string> {
+  const r = await page.request.post(`${MOCKS}/auth/v1/token?grant_type=password`, { data: { email: "admin@example.test", password: "correct-horse-battery" } });
+  return ((await r.json()) as { access_token: string }).access_token;
+}
+async function sharedProposal(page: Page): Promise<Record<string, unknown>> {
+  shared ??= (async () => {
+    const token = await adminToken(page);
+    const r = await page.request.post(`${ORIGIN}/api/agents/chat`, {
+      headers: { authorization: `Bearer ${token}`, origin: ORIGIN, "content-type": "application/json" },
+      data: { agent: "pwa-mobile-engineer", messages: [{ role: "user", content: "propose a shared change" }] },
+    });
+    const text = await r.text();
+    const m = /event: proposal\ndata: (.*)\n/.exec(text);
+    if (!m) throw new Error(`no proposal in the chat stream: ${text.slice(0, 200)}`);
+    return JSON.parse(m[1]!) as Record<string, unknown>;
+  })();
+  return shared;
+}
+
+/** Like openProposal, but the proposal card is served from the shared pending proposal (nothing new is written). */
+export async function openSharedProposal(page: Page) {
+  const proposal = await sharedProposal(page);
+  await signIn(page);
+  await page.route("**/api/agents/chat", (r) => sseFulfill(r, [["proposal", proposal], ["text", { delta: "I've proposed the change." }], ["done", { ok: true }]]));
+  await page.locator("#agents > li", { hasText: "Kai · pwa-mobile-engineer" }).getByRole("button", { name: "Chat with Kai" }).click();
+  await page.getByLabel("Ask Kai something…").fill("propose something");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.locator("#chat-log li.card").getByRole("button", { name: "Review changes" }).click();
+  await expect(page.locator("#review")).toBeVisible();
+}

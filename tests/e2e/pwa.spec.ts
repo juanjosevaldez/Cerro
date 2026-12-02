@@ -112,17 +112,16 @@ test("update toast: a new service worker waits; nothing reloads until Reload is 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();                                                   // now controlled: a new worker will wait
   await expect(page.locator("#today .badge")).toBeVisible();
-  const original = await (await page.request.get("/sw.js")).text();
-  await page.context().route("**/sw.js", (r) => r.fulfill({ status: 200, headers: { "content-type": "text/javascript", "cache-control": "no-store" }, body: `${original}\n// next version ${Date.now()}\n` }));
   await page.evaluate(() => { (window as unknown as { __marker: number }).__marker = 42; });
-  await page.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg!.update(); });
+  // A "new version": the same worker script under another URL replaces the active one and waits (Playwright cannot intercept SW script updates).
+  await page.evaluate(async () => { await navigator.serviceWorker.register("/sw.js?v=next", { scope: "/" }); });
   await expect(page.locator("#update-toast")).toBeVisible();
   await expect(page.locator("#update-text")).toHaveText(COPY["update.available"]);
   await expect(page.locator("#update-status")).toHaveText(COPY["update.available"]);
   await expect(page.locator("#update-reload")).toHaveText("Reload");
   await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting)).toBe(true);   // installed and waiting, not active
   expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker)).toBe(42);   // the page was not reloaded
-  await page.locator("#update-reload").click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __marker?: number }).__marker), { timeout: 15_000 }).toBeUndefined();
+  await Promise.all([page.waitForEvent("load"), page.locator("#update-reload").click()]);   // Reload -> SKIP_WAITING -> controllerchange -> location.reload()
+  expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker)).toBeUndefined();   // a fresh page
   await expect(page.locator("#today .badge")).toBeVisible();
 });

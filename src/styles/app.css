@@ -113,7 +113,7 @@ textarea { min-height: 5.5rem; resize: vertical; }
 .today-head .badge { font-size: var(--font-size-xl); padding: var(--space-2) var(--space-4); }
 .score { margin: 0; font-size: var(--font-size-3xl); font-weight: 700; line-height: 1; }
 .best { font-size: var(--font-size-lg); font-weight: 600; margin: var(--space-3) 0 var(--space-2); }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; }
 .facts div { background: var(--color-bg); border-radius: var(--radius-m); padding: var(--space-2) var(--space-3); }
 .facts dt { font-size: var(--font-size-small); color: var(--color-text-secondary); }
 .facts dd { margin: 0; font-weight: 600; }

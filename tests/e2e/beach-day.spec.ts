@@ -9,7 +9,7 @@ test("pick a beach: today's verdict with reasons, the next days, footer and nav"
   await page.goto("/");
   const today = page.locator("#today");
   await expect(today.getByRole("heading", { level: 2 })).toHaveText("Today at South Beach, Miami Beach");
-  await expect(today.locator(".badge")).toHaveText(/Great beach day/);
+  await expect(today.locator(".badge")).toHaveText(/Good beach day/);           // 80, "good" under the comfort caps
   await expect(today.locator(".badge svg")).toHaveAttribute("aria-hidden", "true");     // an icon, not an emoji
   expect(await today.locator(".badge").textContent()).not.toMatch(/\p{Extended_Pictographic}/u);
   await expect(today.locator(".score")).not.toHaveAttribute("aria-label", /.*/);
@@ -69,21 +69,33 @@ test("first-load error: alert text, focus is not moved; a failed retry puts focu
   await expect(page.locator("#error-text")).toBeVisible();
 });
 
-test("stale data while online says 'Can't reach the forecast', not 'offline'; the retry recovers", async ({ page }) => {
-  await mockOpenMeteo(page);
-  await page.goto("/");
-  await expect(page.locator("#today .badge")).toBeVisible();
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.reload();                                                   // the SW has the data copy now
-  await expect(page.locator("#today .badge")).toBeVisible();
-  for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"]) {
-    await page.context().unroute(host);
-    await page.context().route(host, (r) => r.abort("failed"));
-  }
-  await page.reload();
-  await expect(page.locator("#today .badge")).toBeVisible();
-  await expect(page.locator("#status")).toHaveText(/^Can't reach the forecast right now\. Showing the forecast from \d{1,2}:\d{2} [ap]m\.$/);
-  await expect(page.locator("#status")).not.toContainText("offline");
+test.describe("online with stale data", () => {
+  test.use({ serviceWorkers: "block" });              // page-level routes then see every request (a service worker would hide them)
+  test("says 'Can't reach the forecast', not 'offline'; coming back online recovers", async ({ page }) => {
+    await mockOpenMeteo(page);
+    await page.goto("/");
+    await expect(page.locator("#status")).toHaveText(/^Updated /);
+    // Age the saved forecast past the 30-minute freshness window, then make the forecast hosts unreachable while the device stays online.
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) {
+        const e = JSON.parse(localStorage.getItem(k)!) as { at?: number };
+        if (typeof e?.at === "number") { e.at -= 31 * 60_000; localStorage.setItem(k, JSON.stringify(e)); }
+      }
+    });
+    for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"]) {
+      await page.context().unroute(host);
+      await page.context().route(host, (r) => r.abort("failed"));
+    }
+    await page.reload();
+    await expect(page.locator("#today .badge")).toBeVisible();
+    await expect(page.locator("#status")).toHaveText(/^Can't reach the forecast right now\. Showing the forecast from \d{1,2}:\d{2} [ap]m\.$/, { timeout: 20_000 });
+    await expect(page.locator("#status")).not.toContainText("offline");
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+    for (const host of ["https://api.open-meteo.com/**", "https://marine-api.open-meteo.com/**"]) await page.context().unroute(host);
+    await mockOpenMeteo(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.locator("#status")).toHaveText(/^Updated (just now|\d+ minutes? ago)\.$/);
+  });
 });
 
 test("a day with too few forecast hours says so: no verdict icon, no score, neutral badge", async ({ page }) => {
@@ -124,7 +136,7 @@ test("today with too few hours: neutral badge, no score, no 'Things to know'", a
 test("'Things to know' leads the reasons on good and great days, and only then", async ({ page }) => {
   await mockOpenMeteo(page);
   await page.goto("/");
-  await expect(page.locator("#today .badge")).toHaveText(/Great beach day/);
+  await expect(page.locator("#today .badge")).toHaveText(/(Good|Great) beach day/);
   await expect(page.locator("p#reasons-lead")).toHaveText("Things to know");
   await expect(page.locator("p#reasons-lead + ul.reasons")).toHaveCount(1);       // immediately before the list
   expect(await axe(page)).toEqual([]);

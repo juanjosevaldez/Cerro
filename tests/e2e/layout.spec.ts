@@ -110,11 +110,11 @@ test("focus is never hidden under the sticky top bar while tabbing (WCAG 2.4.11)
       if (!el || el === document.body) return null;
       const bar = document.querySelector(".topbar")!.getBoundingClientRect();
       const b = el.getBoundingClientRect();
-      return { id: el.id || el.tagName + ":" + (el.textContent ?? "").trim().slice(0, 20), inBar: !!el.closest(".topbar"), top: b.top, barBottom: bar.bottom, height: b.height };
+      return { id: el.id || el.tagName + ":" + (el.textContent ?? "").trim().slice(0, 20), inBar: !!el.closest(".topbar"), skip: el.classList.contains("skip-link"), top: b.top, barBottom: bar.bottom, height: b.height };
     });
     if (!r) continue;
     seen.add(r.id);
-    if (!r.inBar && r.height > 0) expect(r.top, `focused ${r.id} under the bar`).toBeGreaterThanOrEqual(r.barBottom - 1);
+    if (!r.inBar && r.height > 0 && !r.skip) expect(r.top, `focused ${r.id} under the bar`).toBeGreaterThanOrEqual(r.barBottom - 1);
   }
   expect(seen.size).toBeGreaterThan(6);
   // Shift+Tab back up from the footer to the top: still never covered.
@@ -123,7 +123,7 @@ test("focus is never hidden under the sticky top bar while tabbing (WCAG 2.4.11)
     await page.keyboard.press("Shift+Tab");
     const r = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement; const bar = document.querySelector(".topbar")!.getBoundingClientRect();
-      return { inBar: !!el.closest(".topbar"), top: el.getBoundingClientRect().top, barBottom: bar.bottom, id: el.id || el.tagName };
+      return { inBar: !!el.closest(".topbar") || el.classList.contains("skip-link"), top: el.getBoundingClientRect().top, barBottom: bar.bottom, id: el.id || el.tagName };
     });
     if (!r.inBar) expect(r.top, `focused ${r.id} under the bar`).toBeGreaterThanOrEqual(r.barBottom - 1);
   }

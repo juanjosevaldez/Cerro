@@ -1,7 +1,10 @@
 // Agent Console against the local mocks (Supabase auth, Claude, GitHub). Strings come from src/copy.ts, not from memory.
 import { expect, test, type Page } from "@playwright/test";
 import { COPY } from "../../src/copy.ts";
-import { axe, committedView, ghState, MOCKS, noHorizontalScroll, openProposal, signIn, sseFulfill } from "./helpers.ts";
+import { axe, committedView, ghState, MOCKS, noHorizontalScroll, openProposal, openSharedProposal, signIn, sseFulfill } from "./helpers.ts";
+
+// The console never needs the service worker, and a SW hides requests from page.route (Playwright docs): block it.
+test.use({ serviceWorkers: "block" });
 
 const UNKNOWN = COPY["console.approve.unknown"];
 const FAILED = COPY["console.approve.failed"];
@@ -73,8 +76,9 @@ test.describe("sign-in", () => {
     await signIn(page, "viewer@example.test");
     const box = page.locator("#not-admin");
     await expect(box).toBeVisible();
-    await expect(box).toHaveAttribute("role", "alert");
+    await expect(page.locator("#not-admin-text")).toHaveAttribute("role", "alert");
     await expect(box.getByRole("heading", { level: 2 })).toHaveText("Admin access needed");
+    await expect(page.locator("#not-admin-title")).toBeFocused();
     await expect(page.locator("#not-admin-text")).toHaveText(COPY["console.notAdmin"]);
     await expect(box.getByRole("button")).toHaveCount(1);
     await expect(box.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -217,7 +221,7 @@ test("Approve 401 reauth_required: sign-in form with the reauth text; after sign
 });
 
 test("Approve 409 already_handled shows the in-progress text", async ({ page }) => {
-  await openProposal(page);
+  await openSharedProposal(page);
   await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 409, json: { error: "already_handled" } }));
   await approveAndConfirm(page);
   await expect(page.locator("#review-status")).toHaveText(COPY["console.approve.inProgress"]);
@@ -225,7 +229,7 @@ test("Approve 409 already_handled shows the in-progress text", async ({ page }) 
 
 test.describe("Approve when the answer never arrives", () => {
   test("network error, then the GET shows it is still pending: failed text, Approve and Reject come back", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.abort("connectionreset"));
     const gets = await routeProposalGet(page, () => "real");
     await approveAndConfirm(page);
@@ -236,7 +240,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("network error and the GET fails too: 'lost the connection' text, Reload proposal is focused, buttons stay off", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.abort("connectionreset"));
     await routeProposalGet(page, () => "abort");
     await approveAndConfirm(page);
@@ -249,7 +253,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("Reload proposal: committed -> SHA shown, Reload hidden, Approve and Reject stay off", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.abort("connectionreset"));
     let phase = 0;
     await routeProposalGet(page, (p) => (phase === 0 ? "abort" : { json: committedView(p) }));
@@ -264,7 +268,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("Reload proposal: still pending -> failed text, Approve and Reject enabled", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.abort("connectionreset"));
     let phase = 0;
     await routeProposalGet(page, () => (phase === 0 ? "abort" : "real"));
@@ -279,7 +283,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("Reload proposal fails again: the button stays, Approve and Reject stay off", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.abort("connectionreset"));
     const gets = await routeProposalGet(page, () => "abort");
     await approveAndConfirm(page);
@@ -293,7 +297,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("502 commit_unknown, and the re-GET says committed: SHA shown, no Reload button, buttons off", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 502, json: { error: "commit_unknown" } }));
     await routeProposalGet(page, (p) => ({ json: committedView(p) }));
     await approveAndConfirm(page);
@@ -304,7 +308,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("502 commit_unknown and the re-GET fails: unknown text, Reload proposal focused; pressing it with a committed answer shows the SHA", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 502, json: { error: "commit_unknown" } }));
     let phase = 0;
     await routeProposalGet(page, (p) => (phase === 0 ? "abort" : { json: committedView(p) }));
@@ -318,7 +322,7 @@ test.describe("Approve when the answer never arrives", () => {
   });
 
   test("a 5xx without a known error code is treated as unknown too (Wren): unknown text plus Reload proposal", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 502, json: { error: "x" } }));
     await routeProposalGet(page, () => "abort");
     await approveAndConfirm(page);
@@ -328,13 +332,15 @@ test.describe("Approve when the answer never arrives", () => {
 });
 
 test.describe("Approve against the mock's real failure modes", () => {
-  test("ref update applies, then GitHub answers 502 (end to end): the commit is on main and the UI ends on the committed state, never 'failed'", async ({ page }) => {
+  test("ref update applies, then GitHub answers 502 (end to end): exactly one commit on main, and the UI never says 'failed'", async ({ page }) => {
     await openProposal(page);
     const before = (await ghState(page)).head;
     await page.request.post(`${MOCKS}/__mock/github/ref-update-applies-then`, { data: { status: 502 } });
     await approveAndConfirm(page);
-    await expect(page.locator("#review-status")).toContainText(/Committed c\w{6}\./);
+    // The proposal stays "approving" on the server until the stuck-approve recovery (2 min), so the re-fetch cannot show the SHA yet.
+    await expect(page.locator("#review-status")).toHaveText(COPY["console.approve.inProgress"]);
     await expect(page.locator("#review-status")).not.toContainText(FAILED);
+    await expect(page.locator("#review-reload")).toBeVisible();
     await expect(page.locator("#approve")).toBeDisabled();
     await expect(page.locator("#reject")).toBeDisabled();
     const state = await ghState(page);
@@ -342,7 +348,7 @@ test.describe("Approve against the mock's real failure modes", () => {
   });
 
   test("503 unavailable: re-fetched; still pending -> failed text, buttons back, no Reload", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 503, json: { error: "unavailable" } }));
     await approveAndConfirm(page);
     await expect(page.locator("#review-status")).toHaveText(FAILED);
@@ -352,7 +358,7 @@ test.describe("Approve against the mock's real failure modes", () => {
   });
 
   test("503 unavailable and the re-fetch fails: failed text with Reload proposal visible", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 503, json: { error: "unavailable" } }));
     await routeProposalGet(page, () => "abort");
     await approveAndConfirm(page);
@@ -361,7 +367,7 @@ test.describe("Approve against the mock's real failure modes", () => {
   });
 
   test("503 with another code shows the unknown text", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 503, json: { error: "something_else" } }));
     await routeProposalGet(page, () => "abort");
     await approveAndConfirm(page);
@@ -369,7 +375,7 @@ test.describe("Approve against the mock's real failure modes", () => {
   });
 
   test("stale with an empty file list names 'main'", async ({ page }) => {
-    await openProposal(page);
+    await openSharedProposal(page);
     await page.route("**/api/proposals/*/approve", (r) => r.fulfill({ status: 409, json: { error: "stale", proposal: { id: "x", status: "stale", staleFiles: [], files: [] } } }));
     await approveAndConfirm(page);
     await expect(page.locator("#review-status")).toContainText("main changed since it was written");
@@ -453,7 +459,7 @@ test.describe("chat stream events", () => {
 });
 
 test("review dialog with a proposal whose title carries markup shows literal text", async ({ page }) => {
-  await openProposal(page);
+  await openSharedProposal(page);
   const evil = "<img src=x onerror=\"window.__pwned2=1\">";
   await page.evaluate(() => 0);
   await page.route("**/api/proposals/*", async (route) => {
