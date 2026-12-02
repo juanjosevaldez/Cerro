@@ -15,6 +15,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
+    // Lightning CSS (Vite 8 default) merges `backdrop-filter` and `-webkit-backdrop-filter` and keeps only the
+    // prefixed one, so reduced-transparency rules stop working in Chromium. esbuild keeps both.
+    cssMinify: "esbuild",
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),
