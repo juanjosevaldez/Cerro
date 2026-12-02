@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 
 // Supabase URL and anon key are PUBLIC values (D7). They are read from SUPABASE_URL / SUPABASE_ANON_KEY at
 // build time and inlined only into the console bundle. Never add a secret here.
-const supabaseUrl = process.env.SUPABASE_URL ?? "";
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY ?? "";
+// .trim(): a value pasted into Netlify with a stray space or line break must not break sign-in.
+const supabaseUrl = (process.env.SUPABASE_URL ?? "").trim();
+const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY ?? "").trim();
 
 export default defineConfig({
   envPrefix: "BEACHDAY_PUBLIC_", // nothing uses it; stops accidental VITE_* exposure of other vars

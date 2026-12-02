@@ -37,9 +37,9 @@ function httpsOrigin(name: string, value: string | undefined): string {
 export class ConfigError extends Error {}
 
 export const config = {
-  supabaseUrl: () => httpsOrigin("SUPABASE_URL", process.env.SUPABASE_URL),
+  supabaseUrl: () => httpsOrigin("SUPABASE_URL", process.env.SUPABASE_URL?.trim()),
   supabaseAnonKey: () => {
-    const k = process.env.SUPABASE_ANON_KEY;
+    const k = process.env.SUPABASE_ANON_KEY?.trim();
     if (!k) throw new ConfigError("SUPABASE_ANON_KEY is not set");
     return k;
   },

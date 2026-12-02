@@ -16,6 +16,7 @@ if (env.BEACHDAY_TEST_MODE && onNetlify) fail("BEACHDAY_TEST_MODE is set in a Ne
 
 // 2. Content-Security-Policy for static files.
 export function supabaseOrigin(raw, { allowHttp = false } = {}) {
+  raw = raw?.trim();
   if (!raw) return null;
   let u;
   try { u = new URL(raw); } catch {
@@ -27,6 +28,12 @@ export function supabaseOrigin(raw, { allowHttp = false } = {}) {
 let sb;
 try { sb = supabaseOrigin(env.SUPABASE_URL, { allowHttp: env.BEACHDAY_TEST_MODE === "1" && !onNetlify }); } catch (e) { fail(e.message); }
 if (!sb) console.warn("postbuild: SUPABASE_URL is not set; the Agent Console sign-in will show 'not set up'.");
+const anonKey = (env.SUPABASE_ANON_KEY ?? "").trim();
+// The browser gets this key, so it must be the public one. A secret key here would leak full database access.
+if (/^sb_secret_/.test(anonKey) || /service_role/.test(anonKey.split(".")[1] ? Buffer.from(anonKey.split(".")[1], "base64url").toString() : ""))
+  fail("SUPABASE_ANON_KEY is a SECRET key. Use the publishable (sb_publishable_...) or anon key instead, and rotate the secret key in Supabase.");
+if (anonKey && !(env.BEACHDAY_TEST_MODE === "1" && !onNetlify) && !/^sb_publishable_[A-Za-z0-9_-]+$/.test(anonKey) && !/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(anonKey))
+  fail("SUPABASE_ANON_KEY does not look like a Supabase publishable key (sb_publishable_...) or anon key (eyJ...). Copy it again from Supabase, Project Settings, API Keys.");
 if (!env.SUPABASE_ANON_KEY) console.warn("postbuild: SUPABASE_ANON_KEY is not set; the Agent Console sign-in will show 'not set up'.");
 const connect =["'self'", "https://api.open-meteo.com", "https://marine-api.open-meteo.com", sb].filter(Boolean).join(" ");
 const csp = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${connect}; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`;
