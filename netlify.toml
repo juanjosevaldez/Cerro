@@ -5,6 +5,10 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # SUPABASE_URL and SUPABASE_ANON_KEY are public by design (D7): the browser needs them to sign in, so
+  # they are built into the console page. Tell Netlify's secret scanner not to block the deploy for them.
+  # Never add ANTHROPIC_API_KEY or GITHUB_TOKEN here: those must stay scanned and server-only.
+  SECRETS_SCAN_OMIT_KEYS = "SUPABASE_URL,SUPABASE_ANON_KEY"
 
 [functions]
   directory = "netlify/functions"
