@@ -17,7 +17,10 @@ if (env.BEACHDAY_TEST_MODE && onNetlify) fail("BEACHDAY_TEST_MODE is set in a Ne
 // 2. Content-Security-Policy for static files.
 export function supabaseOrigin(raw, { allowHttp = false } = {}) {
   if (!raw) return null;
-  const u = new URL(raw);
+  let u;
+  try { u = new URL(raw); } catch {
+    throw new Error("SUPABASE_URL is not a valid address. In Netlify it must be exactly like https://abcd1234.supabase.co (no quotes, spaces or trailing text).");
+  }
   if (u.protocol !== "https:" && !(allowHttp && u.protocol === "http:")) throw new Error("SUPABASE_URL must use https");
   return u.origin;
 }
